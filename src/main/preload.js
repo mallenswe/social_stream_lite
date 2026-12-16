@@ -1,0 +1,31 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('sslApi', {
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  updateSettings: (patch) => ipcRenderer.invoke('settings:update', patch),
+
+  setPinned: (pinned) => ipcRenderer.invoke('window:setPinned', Boolean(pinned)),
+  minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
+  closeWindow: () => ipcRenderer.invoke('window:close'),
+
+  getStatuses: () => ipcRenderer.invoke('sources:getStatuses'),
+  connectPlatform: (platform, input) => ipcRenderer.invoke('sources:connect', { platform, input }),
+  disconnectPlatform: (platform) => ipcRenderer.invoke('sources:disconnect', { platform }),
+  openLogin: (platform) => ipcRenderer.invoke('sources:openLogin', { platform }),
+  showSourceWindow: (platform) => ipcRenderer.invoke('sources:showWindow', { platform }),
+
+  sendReply: (target, text) => ipcRenderer.invoke('chat:sendReply', { target, text }),
+
+  onMessage: (callback) => {
+    const handler = (_event, msg) => callback(msg);
+    ipcRenderer.on('chat:message', handler);
+    return () => ipcRenderer.removeListener('chat:message', handler);
+  },
+  onStatuses: (callback) => {
+    const handler = (_event, statuses) => callback(statuses);
+    ipcRenderer.on('sources:statuses', handler);
+    return () => ipcRenderer.removeListener('sources:statuses', handler);
+  }
+});

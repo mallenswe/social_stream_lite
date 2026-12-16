@@ -1,0 +1,62 @@
+{
+  "name": "social-stream-lite",
+  "version": "1.0.0",
+  "description": "Lightweight floating Electron multistream chat window for YouTube, Kick, X, and Twitch",
+  "main": "src/main/main.js",
+  "author": "mallenswe",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "start": "electron .",
+    "test:unit": "node --test tests/unit/*.test.js",
+    "setup:e2e": "playwright install ffmpeg",
+    "test:e2e": "playwright test",
+    "test:e2e:live": "playwright test tests/e2e/live-channels.e2e.spec.js",
+    "test": "npm run test:unit && npm run test:e2e",
+    "build:dir": "electron-builder --win dir",
+    "build:win": "electron-builder --win nsis zip"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "electron": "^35.2.0",
+    "electron-builder": "^26.0.12",
+    "jsdom": "^26.1.0"
+  },
+  "build": {
+    "appId": "com.socialstreamlite.app",
+    "productName": "Social Stream Lite",
+    "compression": "normal",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json",
+      "LICENSE"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "assets/icons/app-icon.png",
+      "signAndEditExecutable": false,
+      "artifactName": "SocialStreamLite-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Social Stream Lite",
+      "artifactName": "SocialStreamLite-${version}-Setup.${ext}"
+    }
+  }
+}

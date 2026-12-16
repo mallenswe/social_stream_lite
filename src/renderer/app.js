@@ -1,0 +1,493 @@
+'use strict';
+
+(() => {
+  const PLATFORM_LIST = [
+    { id: 'youtube', label: 'YouTube', icon: '../../assets/icons/youtube.png', placeholder: '@UNSCODST or youtube.com/@UNSCODST' },
+    { id: 'kick', label: 'Kick', icon: '../../assets/icons/kick.png', placeholder: 'unscodst or kick.com/unscodst' },
+    { id: 'x', label: 'X', icon: '../../assets/icons/x.png', placeholder: '@handle or x.com/handle/live' },
+    { id: 'twitch', label: 'Twitch', icon: '../../assets/icons/twitch.png', placeholder: 'channel or twitch.tv/channel' }
+  ];
+
+  const PLATFORM_MAP = Object.fromEntries(PLATFORM_LIST.map((p) => [p.id, p]));
+  const MAX_RENDERED_MESSAGES = 300;
+
+  let settings = null;
+  let statuses = {};
+  let autoScroll = true;
+  let feedbackTimer = null;
+
+  // Exposed for automated test verification of sound playback triggers
+  window.__sslSoundPlayCount = 0;
+
+  const els = {
+    appShell: document.getElementById('app-shell'),
+    statusDots: document.getElementById('status-dots'),
+    btnPin: document.getElementById('btn-pin'),
+    btnSound: document.getElementById('btn-sound'),
+    iconSoundOn: document.getElementById('icon-sound-on'),
+    iconSoundOff: document.getElementById('icon-sound-off'),
+    btnAppearance: document.getElementById('btn-appearance'),
+    btnConnections: document.getElementById('btn-connections'),
+    btnMinimize: document.getElementById('btn-minimize'),
+    btnClose: document.getElementById('btn-close'),
+
+    panelAppearance: document.getElementById('panel-appearance'),
+    closeAppearance: document.getElementById('close-appearance'),
+    inputBgColor: document.getElementById('input-bg-color'),
+    inputBgAlpha: document.getElementById('input-bg-alpha'),
+    labelBgAlpha: document.getElementById('label-bg-alpha'),
+    inputBorderEnabled: document.getElementById('input-border-enabled'),
+    inputBorderColor: document.getElementById('input-border-color'),
+    inputBorderWidth: document.getElementById('input-border-width'),
+    labelBorderWidth: document.getElementById('label-border-width'),
+    inputFontSize: document.getElementById('input-font-size'),
+    labelFontSize: document.getElementById('label-font-size'),
+
+    panelConnections: document.getElementById('panel-connections'),
+    closeConnections: document.getElementById('close-connections'),
+    connectionsList: document.getElementById('connections-list'),
+
+    chatViewport: document.getElementById('chat-viewport'),
+    chatList: document.getElementById('chat-list'),
+    emptyState: document.getElementById('empty-state'),
+    btnJumpBottom: document.getElementById('btn-jump-bottom'),
+    replyFeedback: document.getElementById('reply-feedback'),
+
+    replyTargetBtn: document.getElementById('reply-target-btn'),
+    replyTargetDisplay: document.getElementById('reply-target-display'),
+    replyTargetMenu: document.getElementById('reply-target-menu'),
+    replyInput: document.getElementById('reply-input'),
+    replySendBtn: document.getElementById('reply-send-btn'),
+
+    audio: document.getElementById('notification-audio')
+  };
+
+  function hexToRgba(hex, alpha) {
+    const clean = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : '#12141a';
+    const r = parseInt(clean.slice(1, 3), 16);
+    const g = parseInt(clean.slice(3, 5), 16);
+    const b = parseInt(clean.slice(5, 7), 16);
+    const a = Math.min(1, Math.max(0, Number(alpha)));
+    return `rgba(${r}, ${g}, ${b}, ${Number(a.toFixed(2))})`;
+  }
+
+  function applyAppearance(appearance) {
+    const rgba = hexToRgba(appearance.bgColor, appearance.bgAlpha);
+    const borderWidth = appearance.borderEnabled ? `${appearance.borderWidth}px` : '0px';
+
+    document.documentElement.style.setProperty('--bg-rgba', rgba);
+    document.documentElement.style.setProperty('--border-color', appearance.borderColor);
+    document.documentElement.style.setProperty('--border-width', borderWidth);
+    document.documentElement.style.setProperty('--font-size', `${appearance.fontSize}px`);
+
+    els.inputBgColor.value = appearance.bgColor;
+    const alphaPct = Math.round(appearance.bgAlpha * 100);
+    els.inputBgAlpha.value = String(alphaPct);
+    els.labelBgAlpha.textContent = `${alphaPct}%`;
+
+    els.inputBorderEnabled.checked = Boolean(appearance.borderEnabled);
+    els.inputBorderColor.value = appearance.borderColor;
+    els.inputBorderWidth.value = String(appearance.borderWidth);
+    els.labelBorderWidth.textContent = `${appearance.borderWidth}px`;
+
+    els.inputFontSize.value = String(appearance.fontSize);
+    els.labelFontSize.textContent = `${appearance.fontSize}px`;
+  }
+
+  function applyPinUi(pinned) {
+    els.btnPin.classList.toggle('active', Boolean(pinned));
+    els.btnPin.setAttribute('aria-pressed', String(Boolean(pinned)));
+    els.btnPin.title = pinned ? 'Unpin window' : 'Pin window on top';
+  }
+
+  function applySoundUi(soundEnabled) {
+    els.btnSound.classList.toggle('active', Boolean(soundEnabled));
+    els.btnSound.setAttribute('aria-pressed', String(Boolean(soundEnabled)));
+    els.iconSoundOn.classList.toggle('hidden', !soundEnabled);
+    els.iconSoundOff.classList.toggle('hidden', Boolean(soundEnabled));
+    els.btnSound.title = soundEnabled ? 'Mute new message sound' : 'Unmute new message sound';
+  }
+
+  function renderReplyTarget(target) {
+    const display = els.replyTargetDisplay;
+    display.textContent = '';
+
+    if (target === 'all' || !PLATFORM_MAP[target]) {
+      const badge = document.createElement('span');
+      badge.className = 'all-badge';
+      badge.textContent = 'All';
+      display.appendChild(badge);
+      els.replyTargetBtn.dataset.target = 'all';
+      els.replyTargetBtn.title = 'Reply to all connected platforms';
+    } else {
+      const p = PLATFORM_MAP[target];
+      const img = document.createElement('img');
+      img.src = p.icon;
+      img.alt = p.label;
+      display.appendChild(img);
+      els.replyTargetBtn.dataset.target = p.id;
+      els.replyTargetBtn.title = `Reply to ${p.label}`;
+    }
+
+    els.replyTargetMenu.querySelectorAll('.reply-option').forEach((btn) => {
+      const isSelected = btn.dataset.target === (els.replyTargetBtn.dataset.target || 'all');
+      btn.classList.toggle('selected', isSelected);
+      btn.setAttribute('aria-selected', String(isSelected));
+    });
+  }
+
+  function renderStatusDots() {
+    els.statusDots.textContent = '';
+    for (const p of PLATFORM_LIST) {
+      const st = statuses[p.id] || { state: 'disconnected', detail: 'Disconnected' };
+      const chip = document.createElement('span');
+      chip.className = `status-chip ${st.state}`;
+      chip.dataset.platform = p.id;
+      chip.title = `${p.label}: ${st.detail || st.state}`;
+
+      const img = document.createElement('img');
+      img.src = p.icon;
+      img.alt = p.label;
+      chip.appendChild(img);
+      els.statusDots.appendChild(chip);
+    }
+  }
+
+  function renderConnectionsPanel() {
+    els.connectionsList.textContent = '';
+    for (const p of PLATFORM_LIST) {
+      const cfg = (settings && settings.channels && settings.channels[p.id]) || { enabled: false, input: '' };
+      const st = statuses[p.id] || { state: 'disconnected', detail: 'Disconnected' };
+      const isActive = st.state === 'connected' || st.state === 'connecting' || st.state === 'offline';
+
+      const card = document.createElement('div');
+      card.className = 'connection-card';
+      card.dataset.platform = p.id;
+
+      const top = document.createElement('div');
+      top.className = 'connection-top';
+
+      const brand = document.createElement('div');
+      brand.className = 'connection-brand';
+      const icon = document.createElement('img');
+      icon.src = p.icon;
+      icon.alt = p.label;
+      const name = document.createElement('span');
+      name.textContent = p.label;
+      brand.append(icon, name);
+
+      const statusText = document.createElement('span');
+      statusText.className = `connection-status ${st.state}`;
+      statusText.dataset.statusFor = p.id;
+      statusText.textContent = st.detail || st.state;
+
+      top.append(brand, statusText);
+
+      const controls = document.createElement('div');
+      controls.className = 'connection-controls';
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'connection-input';
+      input.id = `channel-input-${p.id}`;
+      input.placeholder = p.placeholder;
+      input.value = cfg.input || '';
+
+      const connectBtn = document.createElement('button');
+      connectBtn.type = 'button';
+      connectBtn.className = `small-btn ${isActive ? '' : 'primary'}`;
+      connectBtn.id = `channel-toggle-${p.id}`;
+      connectBtn.textContent = isActive ? 'Disconnect' : 'Connect';
+      connectBtn.addEventListener('click', async () => {
+        if (isActive) {
+          await window.sslApi.disconnectPlatform(p.id);
+          settings = await window.sslApi.getSettings();
+        } else {
+          const val = input.value.trim();
+          if (!val) {
+            input.focus();
+            return;
+          }
+          await window.sslApi.connectPlatform(p.id, val);
+          settings = await window.sslApi.getSettings();
+        }
+      });
+
+      const loginBtn = document.createElement('button');
+      loginBtn.type = 'button';
+      loginBtn.className = 'small-btn';
+      loginBtn.id = `channel-login-${p.id}`;
+      loginBtn.textContent = 'Sign In';
+      loginBtn.title = `Sign in to ${p.label} so you can read and send chat`;
+      loginBtn.addEventListener('click', () => {
+        window.sslApi.openLogin(p.id);
+      });
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          connectBtn.click();
+        }
+      });
+
+      controls.append(input, connectBtn, loginBtn);
+      card.append(top, controls);
+      els.connectionsList.appendChild(card);
+    }
+  }
+
+  function updateConnectionStatusesInPlace() {
+    renderStatusDots();
+    if (!els.panelConnections.classList.contains('hidden')) {
+      for (const p of PLATFORM_LIST) {
+        const st = statuses[p.id] || { state: 'disconnected', detail: 'Disconnected' };
+        const statusEl = els.connectionsList.querySelector(`[data-status-for="${p.id}"]`);
+        if (statusEl) {
+          statusEl.className = `connection-status ${st.state}`;
+          statusEl.textContent = st.detail || st.state;
+        }
+        const toggleBtn = document.getElementById(`channel-toggle-${p.id}`);
+        if (toggleBtn) {
+          const isActive = st.state === 'connected' || st.state === 'connecting' || st.state === 'offline';
+          toggleBtn.textContent = isActive ? 'Disconnect' : 'Connect';
+          toggleBtn.className = `small-btn ${isActive ? '' : 'primary'}`;
+        }
+      }
+    }
+  }
+
+  function playNotificationSound() {
+    if (!settings || !settings.soundEnabled) return;
+    window.__sslSoundPlayCount += 1;
+    try {
+      els.audio.currentTime = 0;
+      const promise = els.audio.play();
+      if (promise && typeof promise.catch === 'function') {
+        promise.catch(() => {});
+      }
+    } catch {
+      // Ignore autoplay errors in headless environments
+    }
+  }
+
+  function scrollToBottom() {
+    els.chatViewport.scrollTop = els.chatViewport.scrollHeight;
+    autoScroll = true;
+    els.btnJumpBottom.classList.add('hidden');
+  }
+
+  function appendMessage(msg) {
+    const platform = PLATFORM_MAP[msg.platform];
+    if (!platform) return;
+
+    els.emptyState.classList.add('hidden');
+
+    const row = document.createElement('div');
+    row.className = 'chat-row';
+    row.dataset.platform = msg.platform;
+    row.dataset.messageId = msg.id || '';
+
+    const icon = document.createElement('img');
+    icon.className = 'chat-platform-icon';
+    icon.src = platform.icon;
+    icon.alt = platform.label;
+
+    const userSpan = document.createElement('span');
+    userSpan.className = `chat-username platform-${msg.platform}`;
+    userSpan.textContent = `${msg.username}:`;
+
+    const textSpan = document.createElement('span');
+    textSpan.className = 'chat-text';
+    textSpan.textContent = msg.text;
+
+    row.append(icon, userSpan, textSpan);
+    els.chatList.appendChild(row);
+
+    while (els.chatList.children.length > MAX_RENDERED_MESSAGES) {
+      els.chatList.removeChild(els.chatList.firstChild);
+    }
+
+    if (autoScroll) {
+      scrollToBottom();
+    } else {
+      els.btnJumpBottom.classList.remove('hidden');
+    }
+
+    playNotificationSound();
+  }
+
+  function showReplyFeedback(message, isOk) {
+    if (feedbackTimer) clearTimeout(feedbackTimer);
+    els.replyFeedback.textContent = message;
+    els.replyFeedback.classList.toggle('ok', Boolean(isOk));
+    els.replyFeedback.classList.remove('hidden');
+    feedbackTimer = setTimeout(() => {
+      els.replyFeedback.classList.add('hidden');
+    }, 3000);
+  }
+
+  function togglePanel(panelName) {
+    const showApp = panelName === 'appearance' && els.panelAppearance.classList.contains('hidden');
+    const showConn = panelName === 'connections' && els.panelConnections.classList.contains('hidden');
+
+    els.panelAppearance.classList.toggle('hidden', !showApp);
+    els.panelConnections.classList.toggle('hidden', !showConn);
+
+    els.btnAppearance.classList.toggle('active', showApp);
+    els.btnAppearance.setAttribute('aria-expanded', String(showApp));
+    els.btnConnections.classList.toggle('active', showConn);
+    els.btnConnections.setAttribute('aria-expanded', String(showConn));
+
+    if (showConn) {
+      renderConnectionsPanel();
+    }
+  }
+
+  function wireEvents() {
+    els.btnPin.addEventListener('click', async () => {
+      const next = !settings.pinned;
+      const res = await window.sslApi.setPinned(next);
+      settings.pinned = res.pinned;
+      applyPinUi(settings.pinned);
+    });
+
+    els.btnSound.addEventListener('click', async () => {
+      const next = !settings.soundEnabled;
+      settings = await window.sslApi.updateSettings({ soundEnabled: next });
+      applySoundUi(settings.soundEnabled);
+    });
+
+    els.btnAppearance.addEventListener('click', () => togglePanel('appearance'));
+    els.closeAppearance.addEventListener('click', () => togglePanel(null));
+
+    els.btnConnections.addEventListener('click', () => togglePanel('connections'));
+    els.closeConnections.addEventListener('click', () => togglePanel(null));
+
+    els.btnMinimize.addEventListener('click', () => window.sslApi.minimizeWindow());
+    els.btnClose.addEventListener('click', () => window.sslApi.closeWindow());
+
+    // Appearance controls
+    const saveAppearance = async (patch) => {
+      settings = await window.sslApi.updateSettings({ appearance: patch });
+      applyAppearance(settings.appearance);
+    };
+
+    els.inputBgColor.addEventListener('input', () => {
+      saveAppearance({ bgColor: els.inputBgColor.value });
+    });
+
+    els.inputBgAlpha.addEventListener('input', () => {
+      const alpha = Number(els.inputBgAlpha.value) / 100;
+      saveAppearance({ bgAlpha: alpha });
+    });
+
+    els.inputBorderEnabled.addEventListener('change', () => {
+      saveAppearance({ borderEnabled: els.inputBorderEnabled.checked });
+    });
+
+    els.inputBorderColor.addEventListener('input', () => {
+      saveAppearance({ borderColor: els.inputBorderColor.value });
+    });
+
+    els.inputBorderWidth.addEventListener('input', () => {
+      saveAppearance({ borderWidth: Number(els.inputBorderWidth.value) });
+    });
+
+    els.inputFontSize.addEventListener('input', () => {
+      saveAppearance({ fontSize: Number(els.inputFontSize.value) });
+    });
+
+    // Chat scroll tracking
+    els.chatViewport.addEventListener('scroll', () => {
+      const distFromBottom =
+        els.chatViewport.scrollHeight - els.chatViewport.scrollTop - els.chatViewport.clientHeight;
+      autoScroll = distFromBottom < 24;
+      if (autoScroll) {
+        els.btnJumpBottom.classList.add('hidden');
+      }
+    });
+
+    els.btnJumpBottom.addEventListener('click', scrollToBottom);
+
+    // Reply target dropdown
+    els.replyTargetBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = els.replyTargetMenu.classList.contains('hidden');
+      els.replyTargetMenu.classList.toggle('hidden', !willOpen);
+      els.replyTargetBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+
+    els.replyTargetMenu.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.reply-option');
+      if (!btn) return;
+      const target = btn.dataset.target;
+      els.replyTargetMenu.classList.add('hidden');
+      els.replyTargetBtn.setAttribute('aria-expanded', 'false');
+      renderReplyTarget(target);
+      settings = await window.sslApi.updateSettings({ replyTarget: target });
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!els.replyTargetMenu.classList.contains('hidden')) {
+        if (!e.target.closest('.reply-target-wrapper')) {
+          els.replyTargetMenu.classList.add('hidden');
+          els.replyTargetBtn.setAttribute('aria-expanded', 'false');
+        }
+      }
+    });
+
+    // Send reply
+    const submitReply = async () => {
+      const text = els.replyInput.value.trim();
+      if (!text) return;
+      const target = els.replyTargetBtn.dataset.target || 'all';
+      els.replySendBtn.disabled = true;
+      try {
+        const res = await window.sslApi.sendReply(target, text);
+        if (res.ok) {
+          els.replyInput.value = '';
+          showReplyFeedback(`Sent to ${target === 'all' ? 'all connected platforms' : PLATFORM_MAP[target]?.label || target}`, true);
+        } else if (res.partial) {
+          els.replyInput.value = '';
+          showReplyFeedback(`Partially sent (${res.error})`, false);
+        } else {
+          showReplyFeedback(res.error || 'Could not send message', false);
+        }
+      } finally {
+        els.replySendBtn.disabled = false;
+        els.replyInput.focus();
+      }
+    };
+
+    els.replySendBtn.addEventListener('click', submitReply);
+    els.replyInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitReply();
+      }
+    });
+  }
+
+  async function init() {
+    settings = await window.sslApi.getSettings();
+    statuses = await window.sslApi.getStatuses();
+
+    applyAppearance(settings.appearance);
+    applyPinUi(settings.pinned);
+    applySoundUi(settings.soundEnabled);
+    renderReplyTarget(settings.replyTarget);
+    renderStatusDots();
+    wireEvents();
+
+    window.sslApi.onMessage((msg) => {
+      appendMessage(msg);
+    });
+
+    window.sslApi.onStatuses((nextStatuses) => {
+      statuses = nextStatuses || {};
+      updateConnectionStatusesInPlace();
+    });
+  }
+
+  init();
+})();
