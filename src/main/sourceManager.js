@@ -44,6 +44,7 @@ class SourceManager {
     this.loginWindows = new Map();
     this.statuses = {};
     this.userAgent = '';
+    this.destroyed = false;
 
     for (const p of PLATFORM_ORDER) {
       this.statuses[p] = {
@@ -127,6 +128,9 @@ class SourceManager {
   }
 
   async connect(platform, rawInput) {
+    if (this.destroyed) {
+      return { ok: false, error: 'Shutting down' };
+    }
     if (!PLATFORMS[platform]) {
       return { ok: false, error: 'Unsupported platform' };
     }
@@ -322,16 +326,16 @@ class SourceManager {
   async syncChannels(channels) {
     if (!channels || typeof channels !== 'object') return;
     for (const platform of PLATFORM_ORDER) {
+      if (this.destroyed) return;
       const cfg = channels[platform];
-      if (cfg && cfg.enabled && cfg.input) {
+      if (cfg && cfg.enabled && cfg.input && !this.windows.has(platform)) {
         await this.connect(platform, cfg.input);
-      } else {
-        this.disconnect(platform);
       }
     }
   }
 
   destroyAll() {
+    this.destroyed = true;
     for (const platform of PLATFORM_ORDER) {
       this.disconnect(platform, false);
     }

@@ -9,6 +9,7 @@
 </head>
 <body>
   <div id="app-shell" class="app-shell">
+    <div id="hover-wake-bar" class="hover-wake-bar" aria-hidden="true"></div>
     <header id="titlebar" class="titlebar">
       <div class="titlebar-left">
         <span class="app-title">Chat</span>
@@ -16,6 +17,14 @@
       </div>
 
       <div class="titlebar-actions">
+        <button id="btn-overlay-mode" class="icon-btn" type="button" title="Game overlay click-through mode" aria-label="Toggle game overlay click-through mode" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 10h.01"></path>
+            <path d="M15 10h.01"></path>
+            <path d="M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"></path>
+          </svg>
+        </button>
+
         <button id="btn-pin" class="icon-btn" type="button" title="Pin window on top" aria-label="Pin window on top" aria-pressed="true">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 17v5"></path>
@@ -104,6 +113,25 @@
           <span>Text size <strong id="label-font-size">14px</strong></span>
           <input id="input-font-size" type="range" min="11" max="24" step="1" value="14" />
         </label>
+
+        <div class="panel-divider"></div>
+
+        <label class="control-row">
+          <span>Game overlay (click-through)</span>
+          <input id="input-overlay-enabled" type="checkbox" />
+        </label>
+
+        <div class="control-stack">
+          <div class="control-row">
+            <span>Hover wake delay</span>
+            <div class="number-unit">
+              <input id="input-hover-delay-ms" class="num-input" type="number" min="0" max="15000" step="100" value="3000" aria-label="Hover wake delay in milliseconds" />
+              <span class="unit-label">ms</span>
+            </div>
+          </div>
+          <input id="input-hover-delay" class="full-range" type="range" min="0" max="10000" step="250" value="3000" aria-label="Hover wake delay slider" />
+          <p class="control-hint">Hides header &amp; reply box and passes clicks through to your game. Hover for the delay above to interact again.</p>
+        </div>
       </div>
     </section>
 

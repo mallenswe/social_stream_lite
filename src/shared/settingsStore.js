@@ -35,6 +35,7 @@ function hexToRgba(hex, alpha) {
 function normalizeSettings(raw) {
   const input = raw && typeof raw === 'object' ? raw : {};
   const rawApp = input.appearance && typeof input.appearance === 'object' ? input.appearance : {};
+  const rawOverlay = input.overlay && typeof input.overlay === 'object' ? input.overlay : {};
   const rawBounds = input.windowBounds && typeof input.windowBounds === 'object' ? input.windowBounds : {};
   const rawChannels = input.channels && typeof input.channels === 'object' ? input.channels : {};
 
@@ -64,6 +65,12 @@ function normalizeSettings(raw) {
       borderWidth: Math.round(clamp(rawApp.borderWidth, 0, 8, DEFAULT_SETTINGS.appearance.borderWidth)),
       fontSize: Math.round(clamp(rawApp.fontSize, 11, 24, DEFAULT_SETTINGS.appearance.fontSize))
     },
+    overlay: {
+      enabled: typeof rawOverlay.enabled === 'boolean'
+        ? rawOverlay.enabled
+        : DEFAULT_SETTINGS.overlay.enabled,
+      hoverDelayMs: Math.round(clamp(rawOverlay.hoverDelayMs, 0, 15000, DEFAULT_SETTINGS.overlay.hoverDelayMs))
+    },
     windowBounds: {
       x: Number.isFinite(Number(rawBounds.x)) && rawBounds.x !== null ? Math.round(Number(rawBounds.x)) : null,
       y: Number.isFinite(Number(rawBounds.y)) && rawBounds.y !== null ? Math.round(Number(rawBounds.y)) : null,
@@ -83,6 +90,10 @@ function mergeSettings(current, patch) {
     appearance: {
       ...base.appearance,
       ...(p.appearance && typeof p.appearance === 'object' ? p.appearance : {})
+    },
+    overlay: {
+      ...base.overlay,
+      ...(p.overlay && typeof p.overlay === 'object' ? p.overlay : {})
     },
     windowBounds: {
       ...base.windowBounds,

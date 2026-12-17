@@ -26,7 +26,15 @@ async function launchApp(userDataDir, videoNamePrefix) {
     }
   });
 
-  const page = await electronApp.firstWindow();
+  let page = await electronApp.firstWindow();
+  for (let i = 0; i < 20; i++) {
+    const match = electronApp.windows().find((w) => w.url().includes('renderer/index.html'));
+    if (match) {
+      page = match;
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
   await page.waitForSelector('#app-shell');
   return { electronApp, page, videoNamePrefix };
 }
@@ -215,9 +223,50 @@ test.describe('Social Stream Lite - Electron E2E Suite', () => {
       const noBorderWidth = await page.locator('#app-shell').evaluate((el) => getComputedStyle(el).borderTopWidth);
       expect(noBorderWidth).toBe('0px');
 
-      // Re-enable border for persistence test
+      // Re-enable border and configure Game Overlay (click-through) + hover wake delay
       await page.check('#input-border-enabled');
+      await page.check('#input-overlay-enabled');
+      await page.fill('#input-hover-delay-ms', '2500');
+      await page.locator('#input-hover-delay-ms').dispatchEvent('change');
+      await expect(page.locator('#btn-overlay-mode')).toHaveAttribute('aria-pressed', 'true');
       await page.click('#close-appearance');
+
+      // 6b. Verify Game Overlay click-through mode hides header & reply bar and wakes after hover delay
+      await electronApp.evaluate(() => {
+        global.__sslOverlayTestHooks.setSimulatedCursorInside(false);
+        global.__sslOverlayTestHooks.enterPassthroughNow();
+      });
+
+      await expect(page.locator('#app-shell')).toHaveClass(/overlay-passthrough/);
+      const passthroughCheck = await electronApp.evaluate(() => global.__sslOverlayTestHooks.getIgnoreMouseEvents());
+      expect(passthroughCheck).toBe(true);
+
+      await expect(page.locator('#titlebar')).toHaveCSS('opacity', '0');
+      await expect(page.locator('#reply-bar')).toHaveCSS('opacity', '0');
+
+      // Hover for 1000ms (< 2500ms) -> stays click-through and shows hover wake progress
+      await electronApp.evaluate(() => {
+        global.__sslOverlayTestHooks.setSimulatedCursorInside(true);
+        global.__sslOverlayTestHooks.tickNow(true, 10000);
+        global.__sslOverlayTestHooks.tickNow(true, 11000);
+      });
+      await expect(page.locator('#app-shell')).toHaveClass(/overlay-passthrough/);
+      await expect(page.locator('#hover-wake-bar')).toHaveClass(/active/);
+
+      // Hover for full 2500ms -> wakes up and becomes interactive again!
+      await electronApp.evaluate(() => {
+        global.__sslOverlayTestHooks.tickNow(true, 12500);
+      });
+      await expect(page.locator('#app-shell')).not.toHaveClass(/overlay-passthrough/);
+      const awakeIgnore = await electronApp.evaluate(() => global.__sslOverlayTestHooks.getIgnoreMouseEvents());
+      expect(awakeIgnore).toBe(false);
+      await expect(page.locator('#titlebar')).toHaveCSS('opacity', '1');
+      await expect(page.locator('#reply-bar')).toHaveCSS('opacity', '1');
+
+      // Keep cursor inside so window stays interactive for reply tests
+      await electronApp.evaluate(() => {
+        global.__sslOverlayTestHooks.setSimulatedCursorInside(true);
+      });
 
       // 7. Verify Icon-Only Platform Dropdown + All Reply Sending
       await page.click('#reply-target-btn');
@@ -304,6 +353,10 @@ test.describe('Social Stream Lite - Electron E2E Suite', () => {
       expect(persistedShell.borderWidthPx).toBeGreaterThanOrEqual(2);
       expect(persistedShell.borderColor).toBe('rgb(255, 85, 0)');
       await expect(relaunched.page.locator('#btn-pin')).toHaveAttribute('aria-pressed', 'true');
+      await expect(relaunched.page.locator('#btn-overlay-mode')).toHaveAttribute('aria-pressed', 'true');
+      const persistedOverlay = await relaunched.page.evaluate(() => window.sslApi.getSettings());
+      expect(persistedOverlay.overlay.enabled).toBe(true);
+      expect(persistedOverlay.overlay.hoverDelayMs).toBe(2500);
       await expect(relaunched.page.locator('#reply-target-btn')).toHaveAttribute('data-target', 'all');
     } finally {
       await relaunched.electronApp.close();

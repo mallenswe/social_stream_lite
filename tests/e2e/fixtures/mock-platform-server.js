@@ -238,6 +238,9 @@ function startMockPlatformServer() {
             for (const res of set) res.end();
             set.clear();
           }
+          if (typeof server.closeAllConnections === 'function') {
+            server.closeAllConnections();
+          }
           return new Promise((r) => server.close(() => r()));
         }
       });

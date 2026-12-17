@@ -3,6 +3,7 @@
 const path = require('path');
 const { app, BrowserWindow, ipcMain, Menu, screen } = require('electron');
 const { SettingsStore } = require('../shared/settingsStore');
+const { OverlayController } = require('../shared/overlayController');
 const { SourceManager } = require('./sourceManager');
 
 if (process.env.SSL_USER_DATA_DIR) {
@@ -12,6 +13,11 @@ if (process.env.SSL_USER_DATA_DIR) {
 let mainWindow = null;
 let settingsStore = null;
 let sourceManager = null;
+let overlayController = null;
+let overlayPollTimer = null;
+let lastOverlayStateKey = '';
+let lastIgnoreMouseEvents = null;
+let simulatedCursorInside = null; // Used by automated tests for deterministic hover verification
 let boundsSaveTimer = null;
 
 function isBoundsVisible(bounds) {
@@ -34,6 +40,56 @@ function applyPinnedState(win, pinned) {
     win.setAlwaysOnTop(true, 'screen-saver');
   } else {
     win.setAlwaysOnTop(false);
+  }
+}
+
+function applyOverlayState(state, forceEmit = false) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+
+  if (lastIgnoreMouseEvents !== state.ignoreMouseEvents) {
+    lastIgnoreMouseEvents = state.ignoreMouseEvents;
+    if (state.ignoreMouseEvents) {
+      mainWindow.setIgnoreMouseEvents(true, { forward: true });
+    } else {
+      mainWindow.setIgnoreMouseEvents(false);
+    }
+  }
+
+  const key = `${state.enabled}|${state.mode}|${state.passthrough}|${state.hoverDelayMs}|${Math.round(state.hoverProgress * 50)}`;
+  if (forceEmit || key !== lastOverlayStateKey) {
+    lastOverlayStateKey = key;
+    mainWindow.webContents.send('overlay:state', state);
+  }
+}
+
+function startOverlayPolling() {
+  if (overlayPollTimer) return;
+  overlayPollTimer = setInterval(() => {
+    if (!mainWindow || mainWindow.isDestroyed() || !overlayController) return;
+    if (!overlayController.enabled) return;
+    if (typeof simulatedCursorInside === 'boolean') return;
+
+    const point = screen.getCursorScreenPoint();
+    const bounds = mainWindow.getBounds();
+    const isInside = OverlayController.isPointInBounds(point, bounds);
+
+    const state = overlayController.tick(isInside, Date.now());
+    applyOverlayState(state);
+  }, 80);
+}
+
+function stopOverlayPolling() {
+  if (overlayPollTimer) {
+    clearInterval(overlayPollTimer);
+    overlayPollTimer = null;
+  }
+}
+
+function syncOverlayPolling() {
+  if (overlayController && overlayController.enabled) {
+    startOverlayPolling();
+  } else {
+    stopOverlayPolling();
   }
 }
 
@@ -85,11 +141,44 @@ function createMainWindow() {
   mainWindow.on('move', scheduleBoundsSave);
   mainWindow.on('resize', scheduleBoundsSave);
   mainWindow.on('closed', () => {
+    stopOverlayPolling();
     mainWindow = null;
+    if (sourceManager) sourceManager.destroyAll();
+    app.quit();
+  });
+
+  mainWindow.webContents.once('did-finish-load', () => {
+    if (overlayController) {
+      applyOverlayState(overlayController.getState(0), true);
+      syncOverlayPolling();
+    }
+    const current = settingsStore.get();
+    sourceManager.syncChannels(current.channels).catch(() => {});
   });
 
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 }
+
+// Exposed on global for Playwright main-process evaluation in E2E tests
+global.__sslOverlayTestHooks = {
+  getState: () => (overlayController ? overlayController.getState(0) : null),
+  getIgnoreMouseEvents: () => Boolean(lastIgnoreMouseEvents),
+  setSimulatedCursorInside: (val) => {
+    simulatedCursorInside = typeof val === 'boolean' ? val : null;
+  },
+  tickNow: (isInside, now) => {
+    if (!overlayController) return null;
+    const state = overlayController.tick(Boolean(isInside), typeof now === 'number' ? now : Date.now());
+    applyOverlayState(state, true);
+    return state;
+  },
+  enterPassthroughNow: () => {
+    if (!overlayController) return null;
+    const state = overlayController.setImmediatePassthrough();
+    applyOverlayState(state, true);
+    return state;
+  }
+};
 
 function registerIpc() {
   ipcMain.handle('settings:get', () => settingsStore.get());
@@ -98,6 +187,11 @@ function registerIpc() {
     const updated = settingsStore.update(patch);
     if (patch && typeof patch.pinned === 'boolean') {
       applyPinnedState(mainWindow, updated.pinned);
+    }
+    if (patch && patch.overlay && overlayController) {
+      const state = overlayController.configure(updated.overlay);
+      applyOverlayState(state, true);
+      syncOverlayPolling();
     }
     return updated;
   });
@@ -118,6 +212,22 @@ function registerIpc() {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.close();
     }
+  });
+
+  ipcMain.handle('overlay:getState', () => (overlayController ? overlayController.getState(0) : null));
+
+  ipcMain.on('overlay:setUiBusy', (_event, busy) => {
+    if (overlayController) {
+      overlayController.setUiBusy(Boolean(busy));
+    }
+  });
+
+  ipcMain.handle('overlay:enterPassthrough', () => {
+    if (!overlayController) return null;
+    const state = overlayController.setImmediatePassthrough();
+    applyOverlayState(state, true);
+    syncOverlayPolling();
+    return state;
   });
 
   ipcMain.handle('sources:getStatuses', () => sourceManager.getStatuses());
@@ -169,6 +279,11 @@ app.whenReady().then(async () => {
   settingsStore = new SettingsStore(settingsPath);
   const loaded = settingsStore.load();
 
+  overlayController = new OverlayController({
+    enabled: loaded.overlay.enabled,
+    hoverDelayMs: loaded.overlay.hoverDelayMs
+  });
+
   sourceManager = new SourceManager({
     onMessage: (msg) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
@@ -185,17 +300,16 @@ app.whenReady().then(async () => {
 
   registerIpc();
   createMainWindow();
-
-  // Auto-reconnect previously enabled channels
-  await sourceManager.syncChannels(loaded.channels);
 });
 
 app.on('window-all-closed', () => {
+  stopOverlayPolling();
   if (sourceManager) sourceManager.destroyAll();
   app.quit();
 });
 
 app.on('before-quit', () => {
+  stopOverlayPolling();
   if (boundsSaveTimer) clearTimeout(boundsSaveTimer);
   if (sourceManager) sourceManager.destroyAll();
 });

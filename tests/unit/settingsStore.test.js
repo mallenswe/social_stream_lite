@@ -58,12 +58,15 @@ test('mergeSettings merges nested appearance and channels cleanly', () => {
   const base = normalizeSettings({});
   const next = mergeSettings(base, {
     appearance: { bgAlpha: 0.35, borderWidth: 3 },
+    overlay: { enabled: true, hoverDelayMs: 4500 },
     channels: { kick: { enabled: true, input: 'unscodst' } }
   });
 
   assert.equal(next.appearance.bgAlpha, 0.35);
   assert.equal(next.appearance.borderWidth, 3);
   assert.equal(next.appearance.bgColor, base.appearance.bgColor);
+  assert.equal(next.overlay.enabled, true);
+  assert.equal(next.overlay.hoverDelayMs, 4500);
   assert.equal(next.channels.kick.enabled, true);
   assert.equal(next.channels.kick.input, 'unscodst');
   assert.equal(next.channels.youtube.enabled, false);

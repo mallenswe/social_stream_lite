@@ -44,6 +44,23 @@ body {
   overflow: hidden;
 }
 
+.hover-wake-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 2px;
+  width: 0%;
+  background: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 50;
+  transition: width 0.08s linear, opacity 0.15s ease;
+}
+
+.hover-wake-bar.active {
+  opacity: 0.9;
+}
+
 /* Titlebar */
 .titlebar {
   display: flex;
@@ -56,6 +73,7 @@ body {
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   -webkit-app-region: drag;
   flex-shrink: 0;
+  transition: opacity 0.22s ease;
 }
 
 .titlebar-left {
@@ -240,6 +258,57 @@ body {
   border-radius: 4px;
   background: transparent;
   cursor: pointer;
+}
+
+.panel-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+  margin: 2px 0;
+}
+
+.control-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.number-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.num-input {
+  width: 68px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: right;
+  outline: none;
+}
+
+.num-input:focus {
+  border-color: var(--accent);
+}
+
+.unit-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.full-range {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.control-hint {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-muted);
 }
 
 /* Connections List */
@@ -460,6 +529,20 @@ body {
   background: rgba(0, 0, 0, 0.28);
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   flex-shrink: 0;
+  transition: opacity 0.22s ease;
+}
+
+/* Game Overlay Passthrough Mode: vanish header & reply bar cleanly */
+.app-shell.overlay-passthrough .titlebar,
+.app-shell.overlay-passthrough .reply-bar,
+.app-shell.overlay-passthrough .jump-bottom,
+.app-shell.overlay-passthrough .reply-feedback {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.app-shell.overlay-passthrough .chat-viewport::-webkit-scrollbar-thumb {
+  background: transparent;
 }
 
 .reply-target-wrapper {

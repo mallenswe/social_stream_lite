@@ -45,6 +45,10 @@ const DEFAULT_SETTINGS = Object.freeze({
     borderWidth: 1,
     fontSize: 14
   }),
+  overlay: Object.freeze({
+    enabled: false,
+    hoverDelayMs: 3000
+  }),
   windowBounds: Object.freeze({
     x: null,
     y: null,

@@ -21,7 +21,9 @@
 
   const els = {
     appShell: document.getElementById('app-shell'),
+    hoverWakeBar: document.getElementById('hover-wake-bar'),
     statusDots: document.getElementById('status-dots'),
+    btnOverlayMode: document.getElementById('btn-overlay-mode'),
     btnPin: document.getElementById('btn-pin'),
     btnSound: document.getElementById('btn-sound'),
     iconSoundOn: document.getElementById('icon-sound-on'),
@@ -42,6 +44,9 @@
     labelBorderWidth: document.getElementById('label-border-width'),
     inputFontSize: document.getElementById('input-font-size'),
     labelFontSize: document.getElementById('label-font-size'),
+    inputOverlayEnabled: document.getElementById('input-overlay-enabled'),
+    inputHoverDelay: document.getElementById('input-hover-delay'),
+    inputHoverDelayMs: document.getElementById('input-hover-delay-ms'),
 
     panelConnections: document.getElementById('panel-connections'),
     closeConnections: document.getElementById('close-connections'),
@@ -98,6 +103,42 @@
     els.btnPin.classList.toggle('active', Boolean(pinned));
     els.btnPin.setAttribute('aria-pressed', String(Boolean(pinned)));
     els.btnPin.title = pinned ? 'Unpin window' : 'Pin window on top';
+  }
+
+  function applyOverlayUi(overlay, runtimeState) {
+    const enabled = Boolean(overlay && overlay.enabled);
+    const delayMs = overlay && Number.isFinite(Number(overlay.hoverDelayMs)) ? Number(overlay.hoverDelayMs) : 3000;
+
+    els.btnOverlayMode.classList.toggle('active', enabled);
+    els.btnOverlayMode.setAttribute('aria-pressed', String(enabled));
+    els.btnOverlayMode.title = enabled
+      ? `Game overlay active (hover ${delayMs}ms to wake) — click to disable`
+      : 'Enable game overlay click-through mode';
+
+    els.inputOverlayEnabled.checked = enabled;
+    els.inputHoverDelay.value = String(Math.min(10000, delayMs));
+    els.inputHoverDelayMs.value = String(delayMs);
+
+    const passthrough = Boolean(runtimeState && runtimeState.passthrough);
+    els.appShell.classList.toggle('overlay-passthrough', passthrough);
+
+    const progress = runtimeState && typeof runtimeState.hoverProgress === 'number' ? runtimeState.hoverProgress : 0;
+    if (passthrough && progress > 0) {
+      els.hoverWakeBar.style.width = `${Math.round(progress * 100)}%`;
+      els.hoverWakeBar.classList.add('active');
+    } else {
+      els.hoverWakeBar.style.width = '0%';
+      els.hoverWakeBar.classList.remove('active');
+    }
+  }
+
+  function syncOverlayUiBusy() {
+    const panelOpen =
+      !els.panelAppearance.classList.contains('hidden') ||
+      !els.panelConnections.classList.contains('hidden') ||
+      !els.replyTargetMenu.classList.contains('hidden');
+    const typingReply = document.activeElement === els.replyInput;
+    window.sslApi.setOverlayUiBusy(panelOpen || typingReply);
   }
 
   function applySoundUi(soundEnabled) {
@@ -341,9 +382,20 @@
     if (showConn) {
       renderConnectionsPanel();
     }
+    syncOverlayUiBusy();
   }
 
   function wireEvents() {
+    els.btnOverlayMode.addEventListener('click', async () => {
+      const next = !(settings.overlay && settings.overlay.enabled);
+      settings = await window.sslApi.updateSettings({ overlay: { enabled: next } });
+      if (next) {
+        togglePanel(null);
+      }
+      const state = await window.sslApi.getOverlayState();
+      applyOverlayUi(settings.overlay, state);
+    });
+
     els.btnPin.addEventListener('click', async () => {
       const next = !settings.pinned;
       const res = await window.sslApi.setPinned(next);
@@ -397,6 +449,29 @@
       saveAppearance({ fontSize: Number(els.inputFontSize.value) });
     });
 
+    const saveOverlay = async (patch) => {
+      settings = await window.sslApi.updateSettings({ overlay: patch });
+      const state = await window.sslApi.getOverlayState();
+      applyOverlayUi(settings.overlay, state);
+    };
+
+    els.inputOverlayEnabled.addEventListener('change', () => {
+      saveOverlay({ enabled: els.inputOverlayEnabled.checked });
+    });
+
+    els.inputHoverDelay.addEventListener('input', () => {
+      const ms = Number(els.inputHoverDelay.value);
+      els.inputHoverDelayMs.value = String(ms);
+      saveOverlay({ hoverDelayMs: ms });
+    });
+
+    els.inputHoverDelayMs.addEventListener('change', () => {
+      const ms = Math.max(0, Math.min(15000, Math.round(Number(els.inputHoverDelayMs.value) || 0)));
+      els.inputHoverDelayMs.value = String(ms);
+      els.inputHoverDelay.value = String(Math.min(10000, ms));
+      saveOverlay({ hoverDelayMs: ms });
+    });
+
     // Chat scroll tracking
     els.chatViewport.addEventListener('scroll', () => {
       const distFromBottom =
@@ -415,6 +490,7 @@
       const willOpen = els.replyTargetMenu.classList.contains('hidden');
       els.replyTargetMenu.classList.toggle('hidden', !willOpen);
       els.replyTargetBtn.setAttribute('aria-expanded', String(willOpen));
+      syncOverlayUiBusy();
     });
 
     els.replyTargetMenu.addEventListener('click', async (e) => {
@@ -423,6 +499,7 @@
       const target = btn.dataset.target;
       els.replyTargetMenu.classList.add('hidden');
       els.replyTargetBtn.setAttribute('aria-expanded', 'false');
+      syncOverlayUiBusy();
       renderReplyTarget(target);
       settings = await window.sslApi.updateSettings({ replyTarget: target });
     });
@@ -432,9 +509,13 @@
         if (!e.target.closest('.reply-target-wrapper')) {
           els.replyTargetMenu.classList.add('hidden');
           els.replyTargetBtn.setAttribute('aria-expanded', 'false');
+          syncOverlayUiBusy();
         }
       }
     });
+
+    els.replyInput.addEventListener('focus', syncOverlayUiBusy);
+    els.replyInput.addEventListener('blur', syncOverlayUiBusy);
 
     // Send reply
     const submitReply = async () => {
@@ -471,9 +552,11 @@
   async function init() {
     settings = await window.sslApi.getSettings();
     statuses = await window.sslApi.getStatuses();
+    const overlayState = await window.sslApi.getOverlayState();
 
     applyAppearance(settings.appearance);
     applyPinUi(settings.pinned);
+    applyOverlayUi(settings.overlay, overlayState);
     applySoundUi(settings.soundEnabled);
     renderReplyTarget(settings.replyTarget);
     renderStatusDots();
@@ -486,6 +569,14 @@
     window.sslApi.onStatuses((nextStatuses) => {
       statuses = nextStatuses || {};
       updateConnectionStatusesInPlace();
+    });
+
+    window.sslApi.onOverlayState((nextState) => {
+      if (settings && settings.overlay) {
+        settings.overlay.enabled = Boolean(nextState.enabled);
+        settings.overlay.hoverDelayMs = nextState.hoverDelayMs;
+      }
+      applyOverlayUi(settings ? settings.overlay : nextState, nextState);
     });
   }
 

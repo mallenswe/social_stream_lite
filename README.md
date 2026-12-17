@@ -42,10 +42,17 @@ A lightweight, standalone Electron floating chat window that consolidates live c
 | **Background Color, Opacity & Border** | **Reply to One Platform or All** |
 | <img src="docs/media/03-appearance-controls.png" alt="Appearance controls with opacity slider and border settings" width="320" /> | <img src="docs/media/04-reply-dropdown.png" alt="Icon-only platform reply dropdown with All option" width="320" /> |
 
+- **Game Overlay (Click-Through) Mode:** Click the ghost icon in the top bar (or enable **Game overlay (click-through)** under Appearance) to fade out the header and reply input completely and let clicks pass straight through to your game. Hover over the window for your configured **Hover wake delay** (default `3000 ms`, adjustable via slider or exact `ms` input) to make the window interactable again.
 - **Pin / Unpin:** Click the pin icon in the top bar to keep chat always on top over games or fullscreen borderless windows.
 - **Notification Sound:** Toggle the speaker icon in the top bar to enable/disable the new-message beep (`assets/audio/tone.mp3`).
 - **Appearance:** Click the palette icon to change the background color, adjust the **Opacity (alpha) slider (0–100%)**, toggle/style the chat border, or resize text.
 - **Sending Replies:** Click the platform selector next to the bottom input to choose a single platform icon (**YouTube**, **Kick**, **X**, or **Twitch**) or **All** to send your reply to every connected chat at once.
+
+### 4. Game Overlay (Click-Through) Mode Over Gameplay
+
+<p align="center">
+  <img src="docs/media/05-game-overlay-mode.png" alt="Game Overlay click-through mode with hidden header and reply input alongside hover-to-wake controls" width="680" />
+</p>
 
 ---
 
