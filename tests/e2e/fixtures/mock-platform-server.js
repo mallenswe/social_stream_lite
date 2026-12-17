@@ -43,7 +43,7 @@ function createPlatformHtml(platform) {
           if (!t) return;
           input.textContent = '';
           reportReply(t);
-          appendMsg('yt-self-' + Date.now(), 'UNSCODST', t);
+          appendMsg('yt-self-' + Date.now(), 'Streamer', t);
         }
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); handleSend(); } });
         sendBtn.addEventListener('click', handleSend);
@@ -81,7 +81,7 @@ function createPlatformHtml(platform) {
           if (!t) return;
           input.textContent = '';
           reportReply(t);
-          appendMsg('kick-self-' + Date.now(), 'unscodst', t);
+          appendMsg('kick-self-' + Date.now(), 'Streamer', t);
         }
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); handleSend(); } });
         sendBtn.addEventListener('click', handleSend);
@@ -118,7 +118,7 @@ function createPlatformHtml(platform) {
           if (!t) return;
           input.textContent = '';
           reportReply(t);
-          appendMsg('tw-self-' + Date.now(), 'unscodst', t);
+          appendMsg('tw-self-' + Date.now(), 'Streamer', t);
         }
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); handleSend(); } });
         sendBtn.addEventListener('click', handleSend);
@@ -154,7 +154,7 @@ function createPlatformHtml(platform) {
         if (!t) return;
         input.value = '';
         reportReply(t);
-        appendMsg('x-self-' + Date.now(), 'unscodst', t);
+        appendMsg('x-self-' + Date.now(), 'Streamer', t);
       }
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); handleSend(); } });
       sendBtn.addEventListener('click', handleSend);

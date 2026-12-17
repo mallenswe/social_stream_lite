@@ -26,11 +26,11 @@ A lightweight, standalone Electron floating chat window that consolidates live c
 
 ### 2. Connect Your Channels (Zero API Keys Required)
 1. Click the **Connections** (link) icon in the top bar.
-2. Enter your channel handle or URL for any of the 4 supported platforms:
-   - **YouTube:** `@UNSCODST` or `https://www.youtube.com/@UNSCODST`
-   - **Kick:** `unscodst` or `https://kick.com/unscodst`
-   - **X:** `@handle` or `https://x.com/handle/live`
-   - **Twitch:** `channelname` or `https://www.twitch.tv/channelname`
+2. Enter **your own** channel handle or URL for any of the 4 supported platforms:
+   - **YouTube:** `@yourchannel` or `https://www.youtube.com/@yourchannel`
+   - **Kick:** `yourchannel` or `https://kick.com/yourchannel`
+   - **X:** `@yourhandle` or `https://x.com/yourhandle/live`
+   - **Twitch:** `yourchannel` or `https://www.twitch.tv/yourchannel`
 3. Click **Sign In** once per platform to log in with your own account (saved locally in the app's private session so you can send replies and capture X/YouTube chat).
 4. Click **Connect**. Green status dots appear in the title bar as each chat connects.
 

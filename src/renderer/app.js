@@ -2,10 +2,10 @@
 
 (() => {
   const PLATFORM_LIST = [
-    { id: 'youtube', label: 'YouTube', icon: '../../assets/icons/youtube.png', placeholder: '@UNSCODST or youtube.com/@UNSCODST' },
-    { id: 'kick', label: 'Kick', icon: '../../assets/icons/kick.png', placeholder: 'unscodst or kick.com/unscodst' },
-    { id: 'x', label: 'X', icon: '../../assets/icons/x.png', placeholder: '@handle or x.com/handle/live' },
-    { id: 'twitch', label: 'Twitch', icon: '../../assets/icons/twitch.png', placeholder: 'channel or twitch.tv/channel' }
+    { id: 'youtube', label: 'YouTube', icon: '../../assets/icons/youtube.png', placeholder: '@yourchannel or youtube.com/@yourchannel' },
+    { id: 'kick', label: 'Kick', icon: '../../assets/icons/kick.png', placeholder: 'yourchannel or kick.com/yourchannel' },
+    { id: 'x', label: 'X', icon: '../../assets/icons/x.png', placeholder: '@yourhandle or x.com/yourhandle/live' },
+    { id: 'twitch', label: 'Twitch', icon: '../../assets/icons/twitch.png', placeholder: 'yourchannel or twitch.tv/yourchannel' }
   ];
 
   const PLATFORM_MAP = Object.fromEntries(PLATFORM_LIST.map((p) => [p.id, p]));

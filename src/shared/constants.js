@@ -6,28 +6,28 @@ const PLATFORMS = Object.freeze({
     label: 'YouTube',
     icon: 'assets/icons/youtube.png',
     loginUrl: 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F',
-    placeholder: 'e.g. @UNSCODST or youtube.com/@UNSCODST'
+    placeholder: 'e.g. @yourchannel or youtube.com/@yourchannel'
   },
   kick: {
     id: 'kick',
     label: 'Kick',
     icon: 'assets/icons/kick.png',
     loginUrl: 'https://kick.com/',
-    placeholder: 'e.g. unscodst or kick.com/unscodst'
+    placeholder: 'e.g. yourchannel or kick.com/yourchannel'
   },
   x: {
     id: 'x',
     label: 'X',
     icon: 'assets/icons/x.png',
     loginUrl: 'https://x.com/i/flow/login',
-    placeholder: 'e.g. @handle or x.com/handle/live'
+    placeholder: 'e.g. @yourhandle or x.com/yourhandle/live'
   },
   twitch: {
     id: 'twitch',
     label: 'Twitch',
     icon: 'assets/icons/twitch.png',
     loginUrl: 'https://www.twitch.tv/login',
-    placeholder: 'e.g. channelname or twitch.tv/channelname'
+    placeholder: 'e.g. yourchannel or twitch.tv/yourchannel'
   }
 });
 

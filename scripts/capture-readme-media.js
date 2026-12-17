@@ -44,10 +44,10 @@ async function run() {
     await sleep(600);
 
     const demoInputs = {
-      youtube: 'https://www.youtube.com/@UNSCODST',
-      kick: 'https://kick.com/unscodst',
-      x: '@unscodst',
-      twitch: 'unscodst'
+      youtube: 'https://www.youtube.com/@yourchannel',
+      kick: 'https://kick.com/yourchannel',
+      x: '@yourhandle',
+      twitch: 'yourchannel'
     };
 
     for (const [platform, displayVal] of Object.entries(demoInputs)) {
@@ -79,10 +79,10 @@ async function run() {
     await sleep(600);
 
     const demoMessages = [
-      ['youtube', { id: 'demo-yt-1', username: 'MasterChief', text: 'YouTube stream is crystal clear!' }],
-      ['kick', { id: 'demo-kick-1', username: 'ODST_Rookie', text: 'Checking in from Kick!' }],
-      ['x', { id: 'demo-x-1', username: 'Cortana', text: 'Watching live over on X!' }],
-      ['twitch', { id: 'demo-tw-1', username: 'ArbiterTV', text: 'Hype! Twitch chat is here too!' }]
+      ['youtube', { id: 'demo-yt-1', username: 'AlexYT', text: 'YouTube stream is crystal clear!' }],
+      ['kick', { id: 'demo-kick-1', username: 'SamKick', text: 'Checking in from Kick!' }],
+      ['x', { id: 'demo-x-1', username: 'JordanX', text: 'Watching live over on X!' }],
+      ['twitch', { id: 'demo-tw-1', username: 'CaseyTV', text: 'Hype! Twitch chat is here too!' }]
     ];
 
     for (const [platform, msg] of demoMessages) {
