@@ -1,6 +1,6 @@
 {
   "name": "social-stream-lite",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Lightweight floating Electron multistream chat window for YouTube, Kick, X, and Twitch",
   "main": "src/main/main.js",
   "author": "mallenswe",

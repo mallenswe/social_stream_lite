@@ -2,7 +2,7 @@
 
 A lightweight, standalone Electron floating chat window that consolidates live chat from **YouTube**, **Kick**, **X**, and **Twitch** into one customizable window — with zero API setup and no bloat.
 
-**[Download Latest Windows Release (v1.0.0)](https://github.com/mallenswe/social_stream_lite/releases/latest)**
+**[Download Latest Windows Release (v1.1.0)](https://github.com/mallenswe/social_stream_lite/releases/latest)**
 
 ---
 
@@ -21,7 +21,7 @@ A lightweight, standalone Electron floating chat window that consolidates live c
 ## Screenshots & How to Set It Up
 
 ### 1. Download & Launch
-1. Download **`SocialStreamLite-1.0.0-Setup.exe`** (Windows installer) or **`SocialStreamLite-1.0.0-x64.zip`** (portable) from the [Releases page](https://github.com/mallenswe/social_stream_lite/releases/latest).
+1. Download **`SocialStreamLite-1.1.0-Setup.exe`** (Windows installer) or **`SocialStreamLite-1.1.0-x64.zip`** (portable) from the [Releases page](https://github.com/mallenswe/social_stream_lite/releases/latest).
 2. Run the installer (or unzip and launch `Social Stream Lite.exe`). Drag the floating window onto any monitor and resize it to fit your layout.
 
 ### 2. Connect Your Channels (Zero API Keys Required)
