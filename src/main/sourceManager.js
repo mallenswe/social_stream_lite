@@ -36,9 +36,11 @@ function getInjectedScript(platform) {
 }
 
 class SourceManager {
-  constructor({ onMessage, onStatusChange }) {
+  constructor({ onMessage, onStatusChange, youtubeOAuth = null, getChannelInput = null }) {
     this.onMessage = onMessage || (() => {});
     this.onStatusChange = onStatusChange || (() => {});
+    this.youtubeOAuth = youtubeOAuth;
+    this.getChannelInput = getChannelInput || (() => '');
     this.dedup = new MessageDeduplicator();
     this.windows = new Map();
     this.loginWindows = new Map();
@@ -78,6 +80,9 @@ class SourceManager {
 
   getConnectedPlatforms() {
     return PLATFORM_ORDER.filter((p) => {
+      if (p === 'youtube' && this.youtubeOAuth && this.youtubeOAuth.getStatus().signedIn) {
+        return true;
+      }
       const win = this.windows.get(p);
       const st = this.statuses[p];
       return Boolean(win && !win.isDestroyed() && st && st.state === 'connected');
@@ -257,6 +262,12 @@ class SourceManager {
   }
 
   async sendReplyToPlatform(platform, text) {
+    if (platform === 'youtube' && this.youtubeOAuth && this.youtubeOAuth.getStatus().signedIn) {
+      const currentUrl = (this.statuses.youtube && this.statuses.youtube.url) || '';
+      const channelInput = this.getChannelInput('youtube') || '';
+      return this.youtubeOAuth.sendChatMessage(text, channelInput, currentUrl);
+    }
+
     const win = this.windows.get(platform);
     if (!win || win.isDestroyed()) {
       return { ok: false, error: 'Not connected' };

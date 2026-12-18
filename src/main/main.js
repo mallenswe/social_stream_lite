@@ -1,11 +1,17 @@
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
-const { app, BrowserWindow, ipcMain, Menu, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, screen, shell, safeStorage } = require('electron');
 const { SettingsStore } = require('../shared/settingsStore');
 const { OverlayController } = require('../shared/overlayController');
 const { SourceManager } = require('./sourceManager');
 const { ObsLocalServer } = require('./obsServer');
+const { YouTubeOAuthManager } = require('./youtubeOAuth');
+const { UpdateManager } = require('./updateManager');
+
+// Prevent Windows Security "Choose a passkey" popups inside embedded login windows
+app.commandLine.appendSwitch('disable-features', 'WebAuthentication,WebAuthnRemoteDesktopSupport');
 
 if (process.env.SSL_USER_DATA_DIR) {
   app.setPath('userData', process.env.SSL_USER_DATA_DIR);
@@ -15,12 +21,27 @@ let mainWindow = null;
 let settingsStore = null;
 let sourceManager = null;
 let obsServer = null;
+let youtubeOAuth = null;
+let updateManager = null;
 let overlayController = null;
 let overlayPollTimer = null;
 let lastOverlayStateKey = '';
 let lastIgnoreMouseEvents = null;
 let simulatedCursorInside = null; // Used by automated tests for deterministic hover verification
 let boundsSaveTimer = null;
+
+function migrateLegacySettingsIfNeeded(targetSettingsPath) {
+  try {
+    if (process.env.SSL_USER_DATA_DIR || fs.existsSync(targetSettingsPath)) return;
+    const legacyPath = path.join(app.getPath('appData'), 'social-stream-lite', 'settings.json');
+    if (fs.existsSync(legacyPath)) {
+      fs.mkdirSync(path.dirname(targetSettingsPath), { recursive: true });
+      fs.copyFileSync(legacyPath, targetSettingsPath);
+    }
+  } catch {
+    // Best-effort migration only
+  }
+}
 
 function isBoundsVisible(bounds) {
   if (!bounds || bounds.x === null || bounds.y === null) return false;
@@ -155,6 +176,8 @@ function createMainWindow() {
     stopOverlayPolling();
     mainWindow = null;
     if (sourceManager) sourceManager.destroyAll();
+    if (youtubeOAuth) youtubeOAuth.cancelPendingAuth();
+    if (updateManager) updateManager.destroy();
     if (obsServer) obsServer.stop().catch(() => {});
     app.quit();
   });
@@ -176,6 +199,7 @@ global.__sslOverlayTestHooks = {
   getState: () => (overlayController ? overlayController.getState(0) : null),
   getIgnoreMouseEvents: () => Boolean(lastIgnoreMouseEvents),
   getObsInfo: () => (obsServer ? obsServer.getInfo() : null),
+  getUpdateStatus: () => (updateManager ? updateManager.getStatus() : null),
   setSimulatedCursorInside: (val) => {
     simulatedCursorInside = typeof val === 'boolean' ? val : null;
   },
@@ -208,6 +232,9 @@ function registerIpc() {
     }
     if (patch && patch.appearance && obsServer) {
       obsServer.pushAppearance(updated.appearance);
+    }
+    if (patch && patch.updates && typeof patch.updates.autoUpdate === 'boolean' && updateManager) {
+      updateManager.setAutoUpdate(updated.updates.autoUpdate);
     }
     return updated;
   });
@@ -267,6 +294,54 @@ function registerIpc() {
     return { ok: true, message: testMsg };
   });
 
+  // Google / YouTube RFC 8252 System-Browser OAuth 2.0
+  ipcMain.handle('youtube:getAuthStatus', () => (youtubeOAuth ? youtubeOAuth.getStatus() : { signedIn: false, channelTitle: '' }));
+
+  ipcMain.handle('youtube:signIn', async (_event, creds = {}) => {
+    const saved = settingsStore.get().youtubeOAuth || {};
+    const clientId = (creds && creds.clientId) || saved.clientId || process.env.GLASSCHAT_YOUTUBE_CLIENT_ID || '';
+    const clientSecret = (creds && creds.clientSecret) || saved.clientSecret || process.env.GLASSCHAT_YOUTUBE_CLIENT_SECRET || '';
+    if (creds && (creds.clientId !== undefined || creds.clientSecret !== undefined)) {
+      settingsStore.update({
+        youtubeOAuth: {
+          clientId: String(clientId).trim(),
+          clientSecret: String(clientSecret).trim()
+        }
+      });
+    }
+    return youtubeOAuth.startSignIn({ clientId, clientSecret });
+  });
+
+  ipcMain.handle('youtube:signOut', () => (youtubeOAuth ? youtubeOAuth.signOut() : { signedIn: false, channelTitle: '' }));
+
+  // GitHub Auto-Updater
+  ipcMain.handle('updates:getStatus', () => (updateManager ? updateManager.getStatus() : null));
+  ipcMain.handle('updates:check', () => (updateManager ? updateManager.checkForUpdates() : null));
+  ipcMain.handle('updates:download', async () => {
+    if (!updateManager) return { ok: false };
+    const res = await updateManager.downloadUpdate();
+    if (!res.ok && res.openReleaseUrl) {
+      await shell.openExternal(res.openReleaseUrl);
+    }
+    return res;
+  });
+  ipcMain.handle('updates:install', () => (updateManager ? updateManager.installUpdateNow() : { ok: false }));
+  ipcMain.handle('updates:setAutoUpdate', (_event, enabled) => {
+    settingsStore.update({ updates: { autoUpdate: Boolean(enabled) } });
+    return updateManager ? updateManager.setAutoUpdate(Boolean(enabled)) : null;
+  });
+
+  ipcMain.handle('app:openExternal', async (_event, rawUrl) => {
+    try {
+      const parsed = new URL(String(rawUrl || ''));
+      if (parsed.protocol === 'https:') {
+        await shell.openExternal(parsed.toString());
+        return { ok: true };
+      }
+    } catch {}
+    return { ok: false, error: 'Invalid URL' };
+  });
+
   ipcMain.handle('sources:getStatuses', () => sourceManager.getStatuses());
 
   ipcMain.handle('sources:connect', async (_event, { platform, input }) => {
@@ -313,6 +388,7 @@ function registerIpc() {
 
 app.whenReady().then(async () => {
   const settingsPath = path.join(app.getPath('userData'), 'settings.json');
+  migrateLegacySettingsIfNeeded(settingsPath);
   settingsStore = new SettingsStore(settingsPath);
   const loaded = settingsStore.load();
 
@@ -320,6 +396,30 @@ app.whenReady().then(async () => {
     enabled: loaded.overlay.enabled,
     hoverDelayMs: loaded.overlay.hoverDelayMs
   });
+
+  youtubeOAuth = new YouTubeOAuthManager({
+    tokenFilePath: path.join(app.getPath('userData'), 'youtube-oauth.json'),
+    safeStorage,
+    openExternal: (url) => shell.openExternal(url),
+    onStatusChange: (status) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('youtube:authStatus', status);
+      }
+    }
+  });
+
+  updateManager = new UpdateManager({
+    currentVersion: app.getVersion(),
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath || '',
+    autoUpdate: loaded.updates.autoUpdate,
+    onStatusChange: (status) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('updates:status', status);
+      }
+    }
+  });
+  updateManager.init();
 
   obsServer = new ObsLocalServer({
     iconsDir: path.join(__dirname, '..', '..', 'assets', 'icons'),
@@ -334,6 +434,11 @@ app.whenReady().then(async () => {
   await obsServer.start(loaded.obs.port);
 
   sourceManager = new SourceManager({
+    youtubeOAuth,
+    getChannelInput: (platform) => {
+      const ch = settingsStore.get().channels[platform];
+      return ch ? ch.input : '';
+    },
     onMessage: (msg) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('chat:message', msg);
@@ -357,6 +462,8 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
   stopOverlayPolling();
   if (sourceManager) sourceManager.destroyAll();
+  if (youtubeOAuth) youtubeOAuth.cancelPendingAuth();
+  if (updateManager) updateManager.destroy();
   if (obsServer) obsServer.stop().catch(() => {});
   app.quit();
 });
@@ -365,5 +472,7 @@ app.on('before-quit', () => {
   stopOverlayPolling();
   if (boundsSaveTimer) clearTimeout(boundsSaveTimer);
   if (sourceManager) sourceManager.destroyAll();
+  if (youtubeOAuth) youtubeOAuth.cancelPendingAuth();
+  if (updateManager) updateManager.destroy();
   if (obsServer) obsServer.stop().catch(() => {});
 });

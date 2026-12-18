@@ -17,6 +17,17 @@ contextBridge.exposeInMainWorld('sslApi', {
   getObsInfo: () => ipcRenderer.invoke('obs:getInfo'),
   sendObsTestMessage: () => ipcRenderer.invoke('obs:sendTestMessage'),
 
+  getYouTubeAuthStatus: () => ipcRenderer.invoke('youtube:getAuthStatus'),
+  signInYouTube: (creds) => ipcRenderer.invoke('youtube:signIn', creds),
+  signOutYouTube: () => ipcRenderer.invoke('youtube:signOut'),
+
+  getUpdateStatus: () => ipcRenderer.invoke('updates:getStatus'),
+  checkForUpdates: () => ipcRenderer.invoke('updates:check'),
+  downloadUpdate: () => ipcRenderer.invoke('updates:download'),
+  installUpdateNow: () => ipcRenderer.invoke('updates:install'),
+  setAutoUpdate: (enabled) => ipcRenderer.invoke('updates:setAutoUpdate', Boolean(enabled)),
+  openExternalUrl: (url) => ipcRenderer.invoke('app:openExternal', url),
+
   getStatuses: () => ipcRenderer.invoke('sources:getStatuses'),
   connectPlatform: (platform, input) => ipcRenderer.invoke('sources:connect', { platform, input }),
   disconnectPlatform: (platform) => ipcRenderer.invoke('sources:disconnect', { platform }),
@@ -44,5 +55,15 @@ contextBridge.exposeInMainWorld('sslApi', {
     const handler = (_event, info) => callback(info);
     ipcRenderer.on('obs:status', handler);
     return () => ipcRenderer.removeListener('obs:status', handler);
+  },
+  onYouTubeAuthStatus: (callback) => {
+    const handler = (_event, status) => callback(status);
+    ipcRenderer.on('youtube:authStatus', handler);
+    return () => ipcRenderer.removeListener('youtube:authStatus', handler);
+  },
+  onUpdateStatus: (callback) => {
+    const handler = (_event, status) => callback(status);
+    ipcRenderer.on('updates:status', handler);
+    return () => ipcRenderer.removeListener('updates:status', handler);
   }
 });

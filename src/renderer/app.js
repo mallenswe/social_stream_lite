@@ -13,8 +13,13 @@
 
   let settings = null;
   let statuses = {};
+  let youtubeAuthStatus = { signedIn: false, channelTitle: '' };
+  let updateStatus = null;
+  let showYouTubeOAuthConfig = false;
+  let ytOAuthError = '';
   let autoScroll = true;
   let feedbackTimer = null;
+  const channelSaveTimers = {};
 
   // Exposed for automated test verification of sound playback triggers
   window.__sslSoundPlayCount = 0;
@@ -31,6 +36,8 @@
     btnAppearance: document.getElementById('btn-appearance'),
     btnConnections: document.getElementById('btn-connections'),
     btnObs: document.getElementById('btn-obs'),
+    btnUpdates: document.getElementById('btn-updates'),
+    updateDot: document.getElementById('update-dot'),
     btnMinimize: document.getElementById('btn-minimize'),
     btnClose: document.getElementById('btn-close'),
 
@@ -61,6 +68,17 @@
     btnCopyObsOverlay: document.getElementById('btn-copy-obs-overlay'),
     inputObsDockUrl: document.getElementById('input-obs-dock-url'),
     btnCopyObsDock: document.getElementById('btn-copy-obs-dock'),
+
+    panelUpdates: document.getElementById('panel-updates'),
+    closeUpdates: document.getElementById('close-updates'),
+    updateVersionLabel: document.getElementById('update-version-label'),
+    updateStateBadge: document.getElementById('update-state-badge'),
+    updateMessage: document.getElementById('update-message'),
+    updateProgressWrap: document.getElementById('update-progress-wrap'),
+    updateProgressBar: document.getElementById('update-progress-bar'),
+    inputAutoUpdate: document.getElementById('input-auto-update'),
+    btnUpdateAction: document.getElementById('btn-update-action'),
+    btnOpenReleases: document.getElementById('btn-open-releases'),
 
     chatViewport: document.getElementById('chat-viewport'),
     chatList: document.getElementById('chat-list'),
@@ -147,9 +165,50 @@
       !els.panelAppearance.classList.contains('hidden') ||
       !els.panelConnections.classList.contains('hidden') ||
       !els.panelObs.classList.contains('hidden') ||
+      !els.panelUpdates.classList.contains('hidden') ||
       !els.replyTargetMenu.classList.contains('hidden');
     const typingReply = document.activeElement === els.replyInput;
     window.sslApi.setOverlayUiBusy(panelOpen || typingReply);
+  }
+
+  function applyUpdateUi(st) {
+    if (!st) return;
+    updateStatus = st;
+    els.updateVersionLabel.textContent = `GlassChat v${st.currentVersion || '1.3.0'}`;
+    els.updateMessage.textContent = st.message || '';
+    els.inputAutoUpdate.checked = Boolean(st.autoUpdate);
+
+    const hasNew = st.state === 'available' || st.state === 'downloading' || st.state === 'downloaded';
+    els.updateDot.classList.toggle('hidden', !hasNew);
+    els.btnUpdates.title = hasNew ? (st.message || 'Update available') : 'Check for updates';
+
+    const badgeMap = {
+      idle: 'Ready',
+      checking: 'Checking...',
+      available: `v${st.latestVersion} available`,
+      downloading: `Downloading ${st.percent || 0}%`,
+      downloaded: `v${st.latestVersion} ready`,
+      'up-to-date': 'Up to date',
+      error: 'Error'
+    };
+    els.updateStateBadge.textContent = badgeMap[st.state] || 'Ready';
+
+    const showProgress = st.state === 'downloading' || st.state === 'downloaded';
+    els.updateProgressWrap.classList.toggle('hidden', !showProgress);
+    els.updateProgressBar.style.width = `${Math.min(100, Math.max(0, Number(st.percent) || 0))}%`;
+
+    els.btnUpdateAction.disabled = st.state === 'checking' || st.state === 'downloading';
+    if (st.state === 'downloaded') {
+      els.btnUpdateAction.textContent = 'Restart & Install Update';
+    } else if (st.state === 'available') {
+      els.btnUpdateAction.textContent = st.canNativeInstall ? 'Download Update' : 'Download from GitHub';
+    } else if (st.state === 'checking') {
+      els.btnUpdateAction.textContent = 'Checking...';
+    } else if (st.state === 'downloading') {
+      els.btnUpdateAction.textContent = `Downloading ${st.percent || 0}%...`;
+    } else {
+      els.btnUpdateAction.textContent = 'Check for Updates';
+    }
   }
 
   function applyObsInfo(info) {
@@ -259,13 +318,39 @@
       input.placeholder = p.placeholder;
       input.value = cfg.input || '';
 
+      // Auto-save channel handles as the user types so connections are never lost on restart
+      const persistInput = () => {
+        const val = input.value.trim();
+        if (settings && settings.channels && settings.channels[p.id]) {
+          settings.channels[p.id].input = val;
+        }
+        window.sslApi.updateSettings({
+          channels: {
+            [p.id]: { input: val }
+          }
+        }).catch(() => {});
+      };
+      input.addEventListener('input', () => {
+        if (channelSaveTimers[p.id]) clearTimeout(channelSaveTimers[p.id]);
+        channelSaveTimers[p.id] = setTimeout(persistInput, 250);
+      });
+      input.addEventListener('blur', () => {
+        if (channelSaveTimers[p.id]) {
+          clearTimeout(channelSaveTimers[p.id]);
+          channelSaveTimers[p.id] = null;
+        }
+        persistInput();
+      });
+
       const connectBtn = document.createElement('button');
       connectBtn.type = 'button';
       connectBtn.className = `small-btn ${isActive ? '' : 'primary'}`;
       connectBtn.id = `channel-toggle-${p.id}`;
       connectBtn.textContent = isActive ? 'Disconnect' : 'Connect';
       connectBtn.addEventListener('click', async () => {
-        if (isActive) {
+        const liveSt = statuses[p.id] || { state: 'disconnected' };
+        const liveActive = liveSt.state === 'connected' || liveSt.state === 'connecting' || liveSt.state === 'offline';
+        if (liveActive) {
           await window.sslApi.disconnectPlatform(p.id);
           settings = await window.sslApi.getSettings();
         } else {
@@ -283,11 +368,46 @@
       loginBtn.type = 'button';
       loginBtn.className = 'small-btn';
       loginBtn.id = `channel-login-${p.id}`;
-      loginBtn.textContent = 'Sign In';
-      loginBtn.title = `Sign in to ${p.label} so you can read and send chat`;
-      loginBtn.addEventListener('click', () => {
-        window.sslApi.openLogin(p.id);
-      });
+
+      if (p.id === 'youtube') {
+        loginBtn.textContent = youtubeAuthStatus.signedIn ? 'Sign Out' : 'Google OAuth';
+        loginBtn.title = youtubeAuthStatus.signedIn
+          ? `Signed in as ${youtubeAuthStatus.channelTitle || 'YouTube account'} — click to sign out`
+          : 'Sign in with Google OAuth in your system browser (required only to send YouTube replies)';
+        loginBtn.addEventListener('click', async () => {
+          if (youtubeAuthStatus.signedIn) {
+            youtubeAuthStatus = await window.sslApi.signOutYouTube();
+            ytOAuthError = '';
+            renderConnectionsPanel();
+            return;
+          }
+          const savedId = settings && settings.youtubeOAuth && settings.youtubeOAuth.clientId;
+          if (!savedId) {
+            showYouTubeOAuthConfig = !showYouTubeOAuthConfig;
+            ytOAuthError = '';
+            renderConnectionsPanel();
+            return;
+          }
+          ytOAuthError = '';
+          loginBtn.disabled = true;
+          loginBtn.textContent = 'Browser...';
+          const res = await window.sslApi.signInYouTube({});
+          if (!res.ok) {
+            ytOAuthError = res.error || 'Google sign-in failed';
+            showYouTubeOAuthConfig = true;
+          } else {
+            youtubeAuthStatus = res.status || (await window.sslApi.getYouTubeAuthStatus());
+            showYouTubeOAuthConfig = false;
+          }
+          renderConnectionsPanel();
+        });
+      } else {
+        loginBtn.textContent = 'Sign In';
+        loginBtn.title = `Sign in to ${p.label} so you can read and send chat`;
+        loginBtn.addEventListener('click', () => {
+          window.sslApi.openLogin(p.id);
+        });
+      }
 
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
@@ -298,6 +418,88 @@
 
       controls.append(input, connectBtn, loginBtn);
       card.append(top, controls);
+
+      if (p.id === 'youtube') {
+        if (youtubeAuthStatus.signedIn) {
+          const authNote = document.createElement('div');
+          authNote.className = 'yt-oauth-status';
+          authNote.textContent = `OAuth connected: ${youtubeAuthStatus.channelTitle || 'YouTube account'}`;
+          card.appendChild(authNote);
+        } else if (showYouTubeOAuthConfig) {
+          const oauthBox = document.createElement('div');
+          oauthBox.className = 'yt-oauth-box';
+          oauthBox.id = 'yt-oauth-setup-box';
+
+          const hint = document.createElement('p');
+          hint.className = 'control-hint';
+          hint.textContent = 'Reading public YouTube live chat works without sign-in. To send replies via official Google OAuth (in your browser), paste a Google Desktop OAuth Client ID:';
+
+          const clientIdInput = document.createElement('input');
+          clientIdInput.type = 'text';
+          clientIdInput.id = 'input-yt-client-id';
+          clientIdInput.className = 'connection-input';
+          clientIdInput.placeholder = 'Google OAuth Desktop Client ID (*.apps.googleusercontent.com)';
+          clientIdInput.value = (settings && settings.youtubeOAuth && settings.youtubeOAuth.clientId) || '';
+
+          const clientSecretInput = document.createElement('input');
+          clientSecretInput.type = 'password';
+          clientSecretInput.id = 'input-yt-client-secret';
+          clientSecretInput.className = 'connection-input';
+          clientSecretInput.placeholder = 'Client Secret (optional for Desktop OAuth)';
+          clientSecretInput.value = (settings && settings.youtubeOAuth && settings.youtubeOAuth.clientSecret) || '';
+
+          const rowBtns = document.createElement('div');
+          rowBtns.className = 'connection-controls';
+
+          const startOAuthBtn = document.createElement('button');
+          startOAuthBtn.type = 'button';
+          startOAuthBtn.id = 'btn-yt-start-oauth';
+          startOAuthBtn.className = 'small-btn primary';
+          startOAuthBtn.textContent = 'Sign In in Browser';
+          startOAuthBtn.addEventListener('click', async () => {
+            const cid = clientIdInput.value.trim();
+            const csec = clientSecretInput.value.trim();
+            if (!cid) {
+              ytOAuthError = 'Please enter a Google OAuth Client ID first.';
+              renderConnectionsPanel();
+              return;
+            }
+            ytOAuthError = '';
+            startOAuthBtn.disabled = true;
+            startOAuthBtn.textContent = 'Waiting for browser...';
+            const res = await window.sslApi.signInYouTube({ clientId: cid, clientSecret: csec });
+            settings = await window.sslApi.getSettings();
+            if (!res.ok) {
+              ytOAuthError = res.error || 'Google OAuth failed';
+            } else {
+              youtubeAuthStatus = res.status || (await window.sslApi.getYouTubeAuthStatus());
+              showYouTubeOAuthConfig = false;
+            }
+            renderConnectionsPanel();
+          });
+
+          const consoleBtn = document.createElement('button');
+          consoleBtn.type = 'button';
+          consoleBtn.className = 'small-btn';
+          consoleBtn.textContent = 'Google Console';
+          consoleBtn.addEventListener('click', () => {
+            window.sslApi.openExternalUrl('https://console.cloud.google.com/apis/credentials');
+          });
+
+          rowBtns.append(startOAuthBtn, consoleBtn);
+          oauthBox.append(hint, clientIdInput, clientSecretInput, rowBtns);
+
+          if (ytOAuthError) {
+            const errEl = document.createElement('div');
+            errEl.className = 'yt-oauth-error';
+            errEl.textContent = ytOAuthError;
+            oauthBox.appendChild(errEl);
+          }
+
+          card.appendChild(oauthBox);
+        }
+      }
+
       els.connectionsList.appendChild(card);
     }
   }
@@ -396,10 +598,12 @@
     const showApp = panelName === 'appearance' && els.panelAppearance.classList.contains('hidden');
     const showConn = panelName === 'connections' && els.panelConnections.classList.contains('hidden');
     const showObs = panelName === 'obs' && els.panelObs.classList.contains('hidden');
+    const showUpd = panelName === 'updates' && els.panelUpdates.classList.contains('hidden');
 
     els.panelAppearance.classList.toggle('hidden', !showApp);
     els.panelConnections.classList.toggle('hidden', !showConn);
     els.panelObs.classList.toggle('hidden', !showObs);
+    els.panelUpdates.classList.toggle('hidden', !showUpd);
 
     els.btnAppearance.classList.toggle('active', showApp);
     els.btnAppearance.setAttribute('aria-expanded', String(showApp));
@@ -407,12 +611,17 @@
     els.btnConnections.setAttribute('aria-expanded', String(showConn));
     els.btnObs.classList.toggle('active', showObs);
     els.btnObs.setAttribute('aria-expanded', String(showObs));
+    els.btnUpdates.classList.toggle('active', showUpd);
+    els.btnUpdates.setAttribute('aria-expanded', String(showUpd));
 
     if (showConn) {
       renderConnectionsPanel();
     }
     if (showObs) {
       window.sslApi.getObsInfo().then(applyObsInfo).catch(() => {});
+    }
+    if (showUpd) {
+      window.sslApi.getUpdateStatus().then(applyUpdateUi).catch(() => {});
     }
     syncOverlayUiBusy();
   }
@@ -449,6 +658,32 @@
 
     els.btnObs.addEventListener('click', () => togglePanel('obs'));
     els.closeObs.addEventListener('click', () => togglePanel(null));
+
+    els.btnUpdates.addEventListener('click', () => togglePanel('updates'));
+    els.closeUpdates.addEventListener('click', () => togglePanel(null));
+
+    els.inputAutoUpdate.addEventListener('change', async () => {
+      const next = await window.sslApi.setAutoUpdate(els.inputAutoUpdate.checked);
+      settings = await window.sslApi.getSettings();
+      applyUpdateUi(next);
+    });
+
+    els.btnUpdateAction.addEventListener('click', async () => {
+      const st = updateStatus || (await window.sslApi.getUpdateStatus());
+      if (st && st.state === 'downloaded') {
+        await window.sslApi.installUpdateNow();
+      } else if (st && st.state === 'available') {
+        await window.sslApi.downloadUpdate();
+      } else {
+        const next = await window.sslApi.checkForUpdates();
+        applyUpdateUi(next);
+      }
+    });
+
+    els.btnOpenReleases.addEventListener('click', () => {
+      const url = (updateStatus && updateStatus.releaseUrl) || 'https://github.com/mallenswe/social_stream_lite/releases/latest';
+      window.sslApi.openExternalUrl(url);
+    });
 
     const copyWithFeedback = async (inputEl, btnEl) => {
       const val = inputEl.value;
@@ -609,11 +844,14 @@
     statuses = await window.sslApi.getStatuses();
     const overlayState = await window.sslApi.getOverlayState();
     const obsInfo = await window.sslApi.getObsInfo();
+    youtubeAuthStatus = await window.sslApi.getYouTubeAuthStatus();
+    const updInfo = await window.sslApi.getUpdateStatus();
 
     applyAppearance(settings.appearance);
     applyPinUi(settings.pinned);
     applyOverlayUi(settings.overlay, overlayState);
     applyObsInfo(obsInfo);
+    applyUpdateUi(updInfo);
     applySoundUi(settings.soundEnabled);
     renderReplyTarget(settings.replyTarget);
     renderStatusDots();
@@ -630,6 +868,17 @@
 
     window.sslApi.onObsStatus((nextObs) => {
       applyObsInfo(nextObs);
+    });
+
+    window.sslApi.onYouTubeAuthStatus((nextYtAuth) => {
+      youtubeAuthStatus = nextYtAuth || { signedIn: false, channelTitle: '' };
+      if (!els.panelConnections.classList.contains('hidden')) {
+        renderConnectionsPanel();
+      }
+    });
+
+    window.sslApi.onUpdateStatus((nextUpd) => {
+      applyUpdateUi(nextUpd);
     });
 
     window.sslApi.onOverlayState((nextState) => {

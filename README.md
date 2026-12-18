@@ -2,7 +2,7 @@
   <img src="assets/icons/app-icon.png" alt="GlassChat icon" width="96" />
   <h1>GlassChat</h1>
   <p><strong>Lightweight floating transparent multistream chat overlay &amp; OBS dock for YouTube, Kick, X, and Twitch — zero API setup, zero bloat.</strong></p>
-  <p><a href="https://github.com/mallenswe/social_stream_lite/releases/latest"><strong>Download Latest Windows Release (v1.2.0)</strong></a></p>
+  <p><a href="https://github.com/mallenswe/social_stream_lite/releases/latest"><strong>Download Latest Windows Release (v1.3.0)</strong></a></p>
 </div>
 
 ---
@@ -22,7 +22,7 @@
 ## Screenshots & How to Set It Up
 
 ### 1. Download & Launch
-1. Download **`GlassChat-1.2.0-Setup.exe`** (Windows installer) or **`GlassChat-1.2.0-x64.zip`** (portable) from the [Releases page](https://github.com/mallenswe/social_stream_lite/releases/latest).
+1. Download **`GlassChat-1.3.0-Setup.exe`** (Windows installer) or **`GlassChat-1.3.0-x64.zip`** (portable) from the [Releases page](https://github.com/mallenswe/social_stream_lite/releases/latest).
 2. Run the installer (or unzip and launch `GlassChat.exe`). Drag the floating window onto any monitor and resize it to fit your layout.
 
 ### 2. Connect Your Channels (Zero API Keys Required)
@@ -32,8 +32,8 @@
    - **Kick:** `yourchannel` or `https://kick.com/yourchannel`
    - **X:** `@yourhandle` or `https://x.com/yourhandle/live`
    - **Twitch:** `yourchannel` or `https://www.twitch.tv/yourchannel`
-3. Click **Sign In** once per platform to log in with your own account (saved locally in the app's private session so you can send replies and capture X/YouTube chat).
-4. Click **Connect**. Green status dots appear in the title bar as each chat connects.
+3. For **Kick, X, and Twitch**, click **Sign In** once per platform to log in with your own account (saved locally). For **YouTube**, reading public live chat works without sign-in; to send replies to YouTube, click **Google OAuth** to sign in safely through your real system browser (RFC 8252 PKCE OAuth 2.0).
+4. Click **Connect**. Your channel handles and connections save automatically across restarts.
 
 ### 3. Read Consolidated Chat, Customize Appearance & Reply
 
@@ -65,6 +65,7 @@ Click the **OBS** (monitor) icon in the top bar to copy your local URLs — no c
 ## Features
 
 - **4 platforms only:** YouTube, Kick, X, and Twitch — no extra sources, alerts, TTS, AI/bots, interactive games, or monetization bloat.
+- **Auto-Updates from GitHub:** Click the download icon in the top bar to check for updates, download and install new releases directly from GitHub (`electron-updater`), or toggle automatic background updates on/off.
 - **Built-in local OBS Overlay & Dock:** Instant `127.0.0.1` Browser Source (`/obs`) and interactive OBS Dock (`/dock`) with zero cloud dependencies.
 - **True Click-Through Game Overlay:** Vanishes header & reply bar and passes mouse clicks through to your game, waking smoothly after hovering for your configured delay.
 - **Frameless transparent window:** No OS menu bar, draggable across monitors, remembers size, position, and settings locally.

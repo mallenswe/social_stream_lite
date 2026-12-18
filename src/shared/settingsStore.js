@@ -37,6 +37,8 @@ function normalizeSettings(raw) {
   const rawApp = input.appearance && typeof input.appearance === 'object' ? input.appearance : {};
   const rawOverlay = input.overlay && typeof input.overlay === 'object' ? input.overlay : {};
   const rawObs = input.obs && typeof input.obs === 'object' ? input.obs : {};
+  const rawUpdates = input.updates && typeof input.updates === 'object' ? input.updates : {};
+  const rawYtOAuth = input.youtubeOAuth && typeof input.youtubeOAuth === 'object' ? input.youtubeOAuth : {};
   const rawBounds = input.windowBounds && typeof input.windowBounds === 'object' ? input.windowBounds : {};
   const rawChannels = input.channels && typeof input.channels === 'object' ? input.channels : {};
 
@@ -75,6 +77,15 @@ function normalizeSettings(raw) {
     obs: {
       port: Math.round(clamp(rawObs.port, 1024, 65535, DEFAULT_SETTINGS.obs.port))
     },
+    updates: {
+      autoUpdate: typeof rawUpdates.autoUpdate === 'boolean'
+        ? rawUpdates.autoUpdate
+        : DEFAULT_SETTINGS.updates.autoUpdate
+    },
+    youtubeOAuth: {
+      clientId: typeof rawYtOAuth.clientId === 'string' ? rawYtOAuth.clientId.trim().slice(0, 256) : '',
+      clientSecret: typeof rawYtOAuth.clientSecret === 'string' ? rawYtOAuth.clientSecret.trim().slice(0, 256) : ''
+    },
     windowBounds: {
       x: Number.isFinite(Number(rawBounds.x)) && rawBounds.x !== null ? Math.round(Number(rawBounds.x)) : null,
       y: Number.isFinite(Number(rawBounds.y)) && rawBounds.y !== null ? Math.round(Number(rawBounds.y)) : null,
@@ -102,6 +113,14 @@ function mergeSettings(current, patch) {
     obs: {
       ...base.obs,
       ...(p.obs && typeof p.obs === 'object' ? p.obs : {})
+    },
+    updates: {
+      ...base.updates,
+      ...(p.updates && typeof p.updates === 'object' ? p.updates : {})
+    },
+    youtubeOAuth: {
+      ...base.youtubeOAuth,
+      ...(p.youtubeOAuth && typeof p.youtubeOAuth === 'object' ? p.youtubeOAuth : {})
     },
     windowBounds: {
       ...base.windowBounds,

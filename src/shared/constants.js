@@ -52,6 +52,13 @@ const DEFAULT_SETTINGS = Object.freeze({
   obs: Object.freeze({
     port: 17890
   }),
+  updates: Object.freeze({
+    autoUpdate: true
+  }),
+  youtubeOAuth: Object.freeze({
+    clientId: '',
+    clientSecret: ''
+  }),
   windowBounds: Object.freeze({
     x: null,
     y: null,

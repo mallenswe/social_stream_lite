@@ -304,6 +304,23 @@ test.describe('Social Stream Lite - Electron E2E Suite', () => {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04b-obs-overlay-dock-panel.png') });
       await page.click('#close-obs');
 
+      // 6d. Verify Updates panel & Auto-update toggle
+      await page.click('#btn-updates');
+      await expect(page.locator('#panel-updates')).toBeVisible();
+      await expect(page.locator('#update-version-label')).toContainText('GlassChat v');
+      await expect(page.locator('#input-auto-update')).toBeChecked();
+      await page.uncheck('#input-auto-update');
+      await expect(page.locator('#input-auto-update')).not.toBeChecked();
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04c-updates-panel.png') });
+      await page.click('#close-updates');
+
+      // 6e. Verify YouTube Sign In uses Google OAuth setup drawer (never an insecure embedded window)
+      await page.click('#btn-connections');
+      await expect(page.locator('#channel-login-youtube')).toHaveText('Google OAuth');
+      await page.click('#channel-login-youtube');
+      await expect(page.locator('#yt-oauth-setup-box')).toBeVisible();
+      await page.click('#close-connections');
+
       // Keep cursor inside so window stays interactive for reply tests
       await electronApp.evaluate(() => {
         global.__sslOverlayTestHooks.setSimulatedCursorInside(true);
@@ -395,9 +412,15 @@ test.describe('Social Stream Lite - Electron E2E Suite', () => {
       expect(persistedShell.borderColor).toBe('rgb(255, 85, 0)');
       await expect(relaunched.page.locator('#btn-pin')).toHaveAttribute('aria-pressed', 'true');
       await expect(relaunched.page.locator('#btn-overlay-mode')).toHaveAttribute('aria-pressed', 'true');
-      const persistedOverlay = await relaunched.page.evaluate(() => window.sslApi.getSettings());
-      expect(persistedOverlay.overlay.enabled).toBe(true);
-      expect(persistedOverlay.overlay.hoverDelayMs).toBe(2500);
+      const persistedSettings = await relaunched.page.evaluate(() => window.sslApi.getSettings());
+      expect(persistedSettings.overlay.enabled).toBe(true);
+      expect(persistedSettings.overlay.hoverDelayMs).toBe(2500);
+      expect(persistedSettings.updates.autoUpdate).toBe(false);
+      // Verify saved Connections persisted across restart!
+      expect(persistedSettings.channels.youtube.input).toContain('/youtube');
+      expect(persistedSettings.channels.kick.input).toContain('/kick');
+      expect(persistedSettings.channels.x.input).toContain('/x');
+      expect(persistedSettings.channels.twitch.input).toContain('/twitch');
       await expect(relaunched.page.locator('#reply-target-btn')).toHaveAttribute('data-target', 'all');
     } finally {
       await relaunched.electronApp.close();
