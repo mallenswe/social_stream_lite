@@ -14,6 +14,9 @@ contextBridge.exposeInMainWorld('sslApi', {
   setOverlayUiBusy: (busy) => ipcRenderer.send('overlay:setUiBusy', Boolean(busy)),
   enterOverlayPassthrough: () => ipcRenderer.invoke('overlay:enterPassthrough'),
 
+  getObsInfo: () => ipcRenderer.invoke('obs:getInfo'),
+  sendObsTestMessage: () => ipcRenderer.invoke('obs:sendTestMessage'),
+
   getStatuses: () => ipcRenderer.invoke('sources:getStatuses'),
   connectPlatform: (platform, input) => ipcRenderer.invoke('sources:connect', { platform, input }),
   disconnectPlatform: (platform) => ipcRenderer.invoke('sources:disconnect', { platform }),
@@ -36,5 +39,10 @@ contextBridge.exposeInMainWorld('sslApi', {
     const handler = (_event, state) => callback(state);
     ipcRenderer.on('overlay:state', handler);
     return () => ipcRenderer.removeListener('overlay:state', handler);
+  },
+  onObsStatus: (callback) => {
+    const handler = (_event, info) => callback(info);
+    ipcRenderer.on('obs:status', handler);
+    return () => ipcRenderer.removeListener('obs:status', handler);
   }
 });

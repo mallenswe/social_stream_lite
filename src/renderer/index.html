@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self';" />
-  <title>Social Stream Lite</title>
+  <title>GlassChat</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
     <div id="hover-wake-bar" class="hover-wake-bar" aria-hidden="true"></div>
     <header id="titlebar" class="titlebar">
       <div class="titlebar-left">
-        <span class="app-title">Chat</span>
+        <span class="app-title">GlassChat</span>
         <div id="status-dots" class="status-dots" aria-label="Connected platforms"></div>
       </div>
 
@@ -59,6 +59,14 @@
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
             <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+          </svg>
+        </button>
+
+        <button id="btn-obs" class="icon-btn" type="button" title="OBS Browser Source & Dock URLs" aria-label="OBS overlay and dock links" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+            <line x1="12" y1="17" x2="12" y2="21"></line>
           </svg>
         </button>
 
@@ -142,6 +150,38 @@
         <button id="close-connections" class="mini-close" type="button" aria-label="Close connections">&times;</button>
       </div>
       <div id="connections-list" class="panel-body connections-list"></div>
+    </section>
+
+    <!-- OBS Overlay & Dock Panel -->
+    <section id="panel-obs" class="overlay-panel hidden" aria-label="OBS Overlay and Dock">
+      <div class="panel-header">
+        <span>OBS Overlay &amp; Dock</span>
+        <button id="close-obs" class="mini-close" type="button" aria-label="Close OBS panel">&times;</button>
+      </div>
+      <div class="panel-body">
+        <div class="obs-status-row">
+          <span id="obs-status-badge" class="obs-badge">Local server ready</span>
+          <button id="btn-obs-test" class="small-btn primary" type="button">Send Test</button>
+        </div>
+
+        <div class="obs-field">
+          <label for="input-obs-overlay-url">Stream Chat Overlay (OBS Browser Source)</label>
+          <div class="connection-controls">
+            <input id="input-obs-overlay-url" class="connection-input" type="text" readonly />
+            <button id="btn-copy-obs-overlay" class="small-btn" type="button">Copy</button>
+          </div>
+          <p class="control-hint">In OBS: Sources &rarr; + &rarr; Browser &rarr; paste URL (e.g. 400&times;600). Transparent background for your stream.</p>
+        </div>
+
+        <div class="obs-field">
+          <label for="input-obs-dock-url">Interactive Chat Dock (OBS Custom Browser Dock)</label>
+          <div class="connection-controls">
+            <input id="input-obs-dock-url" class="connection-input" type="text" readonly />
+            <button id="btn-copy-obs-dock" class="small-btn" type="button">Copy</button>
+          </div>
+          <p class="control-hint">In OBS: Docks &rarr; Custom Browser Docks &rarr; paste URL to read and reply inside OBS Studio.</p>
+        </div>
+      </div>
     </section>
 
     <!-- Chat Messages Viewport (anchored at bottom) -->

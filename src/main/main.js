@@ -5,6 +5,7 @@ const { app, BrowserWindow, ipcMain, Menu, screen } = require('electron');
 const { SettingsStore } = require('../shared/settingsStore');
 const { OverlayController } = require('../shared/overlayController');
 const { SourceManager } = require('./sourceManager');
+const { ObsLocalServer } = require('./obsServer');
 
 if (process.env.SSL_USER_DATA_DIR) {
   app.setPath('userData', process.env.SSL_USER_DATA_DIR);
@@ -13,6 +14,7 @@ if (process.env.SSL_USER_DATA_DIR) {
 let mainWindow = null;
 let settingsStore = null;
 let sourceManager = null;
+let obsServer = null;
 let overlayController = null;
 let overlayPollTimer = null;
 let lastOverlayStateKey = '';
@@ -48,11 +50,18 @@ function applyOverlayState(state, forceEmit = false) {
 
   if (lastIgnoreMouseEvents !== state.ignoreMouseEvents) {
     lastIgnoreMouseEvents = state.ignoreMouseEvents;
+    const savedBounds = mainWindow.getBounds();
     if (state.ignoreMouseEvents) {
       mainWindow.setIgnoreMouseEvents(true, { forward: true });
+      // Disable WS_THICKFRAME during click-through so Windows 11 DWM never paints a native caption bar
+      mainWindow.setResizable(false);
+      mainWindow.setTitle('');
     } else {
       mainWindow.setIgnoreMouseEvents(false);
+      mainWindow.setResizable(true);
+      mainWindow.setTitle('GlassChat');
     }
+    mainWindow.setBounds(savedBounds);
   }
 
   const key = `${state.enabled}|${state.mode}|${state.passthrough}|${state.hoverDelayMs}|${Math.round(state.hoverProgress * 50)}`;
@@ -98,11 +107,13 @@ function createMainWindow() {
   const bounds = settings.windowBounds;
 
   const winOptions = {
+    title: 'GlassChat',
     width: bounds.width,
     height: bounds.height,
     minWidth: 280,
     minHeight: 260,
     frame: false,
+    titleBarStyle: 'hidden',
     transparent: true,
     backgroundColor: '#00000000',
     hasShadow: false,
@@ -144,6 +155,7 @@ function createMainWindow() {
     stopOverlayPolling();
     mainWindow = null;
     if (sourceManager) sourceManager.destroyAll();
+    if (obsServer) obsServer.stop().catch(() => {});
     app.quit();
   });
 
@@ -163,6 +175,7 @@ function createMainWindow() {
 global.__sslOverlayTestHooks = {
   getState: () => (overlayController ? overlayController.getState(0) : null),
   getIgnoreMouseEvents: () => Boolean(lastIgnoreMouseEvents),
+  getObsInfo: () => (obsServer ? obsServer.getInfo() : null),
   setSimulatedCursorInside: (val) => {
     simulatedCursorInside = typeof val === 'boolean' ? val : null;
   },
@@ -192,6 +205,9 @@ function registerIpc() {
       const state = overlayController.configure(updated.overlay);
       applyOverlayState(state, true);
       syncOverlayPolling();
+    }
+    if (patch && patch.appearance && obsServer) {
+      obsServer.pushAppearance(updated.appearance);
     }
     return updated;
   });
@@ -228,6 +244,27 @@ function registerIpc() {
     applyOverlayState(state, true);
     syncOverlayPolling();
     return state;
+  });
+
+  ipcMain.handle('obs:getInfo', () => (obsServer ? obsServer.getInfo() : null));
+
+  ipcMain.handle('obs:sendTestMessage', () => {
+    const platforms = ['youtube', 'kick', 'x', 'twitch'];
+    const platform = platforms[Math.floor(Math.random() * platforms.length)];
+    const testMsg = {
+      id: `test:${Date.now()}:${Math.random().toString(16).slice(2, 6)}`,
+      platform,
+      username: 'GlassChat',
+      text: 'Test message — OBS overlay is connected!',
+      timestamp: Date.now()
+    };
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('chat:message', testMsg);
+    }
+    if (obsServer) {
+      obsServer.pushMessage(testMsg);
+    }
+    return { ok: true, message: testMsg };
   });
 
   ipcMain.handle('sources:getStatuses', () => sourceManager.getStatuses());
@@ -284,10 +321,25 @@ app.whenReady().then(async () => {
     hoverDelayMs: loaded.overlay.hoverDelayMs
   });
 
+  obsServer = new ObsLocalServer({
+    iconsDir: path.join(__dirname, '..', '..', 'assets', 'icons'),
+    getAppearance: () => settingsStore.get().appearance,
+    onReply: (target, text) => sourceManager.sendReply(target, text),
+    onClientCountChange: (info) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('obs:status', info);
+      }
+    }
+  });
+  await obsServer.start(loaded.obs.port);
+
   sourceManager = new SourceManager({
     onMessage: (msg) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('chat:message', msg);
+      }
+      if (obsServer) {
+        obsServer.pushMessage(msg);
       }
     },
     onStatusChange: (statuses) => {
@@ -305,6 +357,7 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
   stopOverlayPolling();
   if (sourceManager) sourceManager.destroyAll();
+  if (obsServer) obsServer.stop().catch(() => {});
   app.quit();
 });
 
@@ -312,4 +365,5 @@ app.on('before-quit', () => {
   stopOverlayPolling();
   if (boundsSaveTimer) clearTimeout(boundsSaveTimer);
   if (sourceManager) sourceManager.destroyAll();
+  if (obsServer) obsServer.stop().catch(() => {});
 });

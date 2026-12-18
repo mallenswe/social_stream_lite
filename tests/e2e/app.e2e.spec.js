@@ -63,7 +63,8 @@ test.describe('Social Stream Lite - Electron E2E Suite', () => {
     const { electronApp, page } = await launchApp(userDataDir, 'full-suite');
 
     try {
-      // 1. Verify frameless window with no menu bar and default pinned state
+      // 1. Verify GlassChat branding, frameless window with no menu bar, and default pinned state
+      await expect(page).toHaveTitle('GlassChat');
       const windowMeta = await electronApp.evaluate(({ BrowserWindow, Menu }) => {
         const win = BrowserWindow.getAllWindows().find((w) => w.isVisible()) || BrowserWindow.getAllWindows()[0];
         return {
@@ -238,10 +239,20 @@ test.describe('Social Stream Lite - Electron E2E Suite', () => {
       });
 
       await expect(page.locator('#app-shell')).toHaveClass(/overlay-passthrough/);
-      const passthroughCheck = await electronApp.evaluate(() => global.__sslOverlayTestHooks.getIgnoreMouseEvents());
-      expect(passthroughCheck).toBe(true);
+      const passthroughCheck = await electronApp.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows().find((w) => w.isVisible());
+        return {
+          ignoreMouse: global.__sslOverlayTestHooks.getIgnoreMouseEvents(),
+          resizable: win.isResizable(),
+          title: win.getTitle()
+        };
+      });
+      expect(passthroughCheck.ignoreMouse).toBe(true);
+      expect(passthroughCheck.resizable).toBe(false);
+      expect(passthroughCheck.title).toBe('');
 
       await expect(page.locator('#titlebar')).toHaveCSS('opacity', '0');
+      await expect(page.locator('#titlebar')).toHaveCSS('visibility', 'hidden');
       await expect(page.locator('#reply-bar')).toHaveCSS('opacity', '0');
 
       // Hover for 1000ms (< 2500ms) -> stays click-through and shows hover wake progress
@@ -258,10 +269,40 @@ test.describe('Social Stream Lite - Electron E2E Suite', () => {
         global.__sslOverlayTestHooks.tickNow(true, 12500);
       });
       await expect(page.locator('#app-shell')).not.toHaveClass(/overlay-passthrough/);
-      const awakeIgnore = await electronApp.evaluate(() => global.__sslOverlayTestHooks.getIgnoreMouseEvents());
-      expect(awakeIgnore).toBe(false);
+      const awakeState = await electronApp.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows().find((w) => w.isVisible());
+        return {
+          ignoreMouse: global.__sslOverlayTestHooks.getIgnoreMouseEvents(),
+          resizable: win.isResizable(),
+          title: win.getTitle()
+        };
+      });
+      expect(awakeState.ignoreMouse).toBe(false);
+      expect(awakeState.resizable).toBe(true);
+      expect(awakeState.title).toBe('GlassChat');
       await expect(page.locator('#titlebar')).toHaveCSS('opacity', '1');
       await expect(page.locator('#reply-bar')).toHaveCSS('opacity', '1');
+
+      // 6c. Verify OBS Overlay & Dock panel and live local OBS endpoints
+      await page.click('#btn-obs');
+      await expect(page.locator('#panel-obs')).toBeVisible();
+      const obsOverlayUrl = await page.locator('#input-obs-overlay-url').inputValue();
+      const obsDockUrl = await page.locator('#input-obs-dock-url').inputValue();
+      expect(obsOverlayUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/obs$/);
+      expect(obsDockUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/dock$/);
+
+      const obsRes = await fetch(obsOverlayUrl);
+      expect(obsRes.status).toBe(200);
+      const obsHtml = await obsRes.text();
+      expect(obsHtml).toContain('GlassChat OBS Overlay');
+
+      const dockRes = await fetch(obsDockUrl);
+      expect(dockRes.status).toBe(200);
+      const dockHtml = await dockRes.text();
+      expect(dockHtml).toContain('GlassChat OBS Dock');
+
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04b-obs-overlay-dock-panel.png') });
+      await page.click('#close-obs');
 
       // Keep cursor inside so window stays interactive for reply tests
       await electronApp.evaluate(() => {

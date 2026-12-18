@@ -1,7 +1,7 @@
 {
-  "name": "social-stream-lite",
-  "version": "1.1.0",
-  "description": "Lightweight floating Electron multistream chat window for YouTube, Kick, X, and Twitch",
+  "name": "glasschat",
+  "version": "1.2.0",
+  "description": "GlassChat — lightweight floating transparent multistream chat overlay and OBS dock for YouTube, Kick, X, and Twitch",
   "main": "src/main/main.js",
   "author": "mallenswe",
   "license": "GPL-3.0-only",
@@ -22,8 +22,12 @@
     "jsdom": "^26.1.0"
   },
   "build": {
-    "appId": "com.socialstreamlite.app",
-    "productName": "Social Stream Lite",
+    "appId": "com.glasschat.app",
+    "productName": "GlassChat",
+    "asar": false,
+    "electronLanguages": [
+      "en-US"
+    ],
     "compression": "normal",
     "directories": {
       "output": "dist"
@@ -38,16 +42,20 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "zip",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "assets/icons/app-icon.png",
       "signAndEditExecutable": false,
-      "artifactName": "SocialStreamLite-${version}-${arch}.${ext}"
+      "artifactName": "GlassChat-${version}-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -55,8 +63,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Social Stream Lite",
-      "artifactName": "SocialStreamLite-${version}-Setup.${ext}"
+      "shortcutName": "GlassChat",
+      "artifactName": "GlassChat-${version}-Setup.${ext}"
     }
   }
 }

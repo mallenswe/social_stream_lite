@@ -1,15 +1,16 @@
-# Social Stream Lite
-
-A lightweight, standalone Electron floating chat window that consolidates live chat from **YouTube**, **Kick**, **X**, and **Twitch** into one customizable window — with zero API setup and no bloat.
-
-**[Download Latest Windows Release (v1.1.0)](https://github.com/mallenswe/social_stream_lite/releases/latest)**
+<div align="center">
+  <img src="assets/icons/app-icon.png" alt="GlassChat icon" width="96" />
+  <h1>GlassChat</h1>
+  <p><strong>Lightweight floating transparent multistream chat overlay &amp; OBS dock for YouTube, Kick, X, and Twitch — zero API setup, zero bloat.</strong></p>
+  <p><a href="https://github.com/mallenswe/social_stream_lite/releases/latest"><strong>Download Latest Windows Release (v1.2.0)</strong></a></p>
+</div>
 
 ---
 
 ## Setup Walkthrough Video
 
 <p align="center">
-  <img src="docs/media/setup-walkthrough.gif" alt="Social Stream Lite setup walkthrough" width="360" />
+  <img src="docs/media/setup-walkthrough.gif" alt="GlassChat setup walkthrough" width="360" />
 </p>
 
 <p align="center">
@@ -21,8 +22,8 @@ A lightweight, standalone Electron floating chat window that consolidates live c
 ## Screenshots & How to Set It Up
 
 ### 1. Download & Launch
-1. Download **`SocialStreamLite-1.1.0-Setup.exe`** (Windows installer) or **`SocialStreamLite-1.1.0-x64.zip`** (portable) from the [Releases page](https://github.com/mallenswe/social_stream_lite/releases/latest).
-2. Run the installer (or unzip and launch `Social Stream Lite.exe`). Drag the floating window onto any monitor and resize it to fit your layout.
+1. Download **`GlassChat-1.2.0-Setup.exe`** (Windows installer) or **`GlassChat-1.2.0-x64.zip`** (portable) from the [Releases page](https://github.com/mallenswe/social_stream_lite/releases/latest).
+2. Run the installer (or unzip and launch `GlassChat.exe`). Drag the floating window onto any monitor and resize it to fit your layout.
 
 ### 2. Connect Your Channels (Zero API Keys Required)
 1. Click the **Connections** (link) icon in the top bar.
@@ -42,23 +43,30 @@ A lightweight, standalone Electron floating chat window that consolidates live c
 | **Background Color, Opacity & Border** | **Reply to One Platform or All** |
 | <img src="docs/media/03-appearance-controls.png" alt="Appearance controls with opacity slider and border settings" width="320" /> | <img src="docs/media/04-reply-dropdown.png" alt="Icon-only platform reply dropdown with All option" width="320" /> |
 
-- **Game Overlay (Click-Through) Mode:** Click the ghost icon in the top bar (or enable **Game overlay (click-through)** under Appearance) to fade out the header and reply input completely and let clicks pass straight through to your game. Hover over the window for your configured **Hover wake delay** (default `3000 ms`, adjustable via slider or exact `ms` input) to make the window interactable again.
+- **Game Overlay (Click-Through) Mode:** Click the ghost icon in the top bar (or enable **Game overlay (click-through)** under Appearance) to vanish the header and reply input completely and let clicks pass straight through to your game. Hover over the window for your configured **Hover wake delay** (default `3000 ms`, adjustable via slider or exact `ms` input) to make the window interactable again.
 - **Pin / Unpin:** Click the pin icon in the top bar to keep chat always on top over games or fullscreen borderless windows.
 - **Notification Sound:** Toggle the speaker icon in the top bar to enable/disable the new-message beep (`assets/audio/tone.mp3`).
 - **Appearance:** Click the palette icon to change the background color, adjust the **Opacity (alpha) slider (0–100%)**, toggle/style the chat border, or resize text.
 - **Sending Replies:** Click the platform selector next to the bottom input to choose a single platform icon (**YouTube**, **Kick**, **X**, or **Twitch**) or **All** to send your reply to every connected chat at once.
 
-### 4. Game Overlay (Click-Through) Mode Over Gameplay
+### 4. Add Chat to Your OBS Stream & OBS Studio Dock (100% Local)
 
-<p align="center">
-  <img src="docs/media/05-game-overlay-mode.png" alt="Game Overlay click-through mode with hidden header and reply input alongside hover-to-wake controls" width="680" />
-</p>
+Click the **OBS** (monitor) icon in the top bar to copy your local URLs — no cloud relays, session IDs, or external servers required:
+
+| Game Overlay (Click-Through) Over Gameplay | Built-In OBS Overlay & Dock URLs |
+| :---: | :---: |
+| <img src="docs/media/05-game-overlay-mode.png" alt="Game Overlay click-through mode with hidden header and reply input" width="420" /> | <img src="docs/media/06-obs-panel.png" alt="GlassChat OBS Browser Source and Custom Browser Dock panel" width="290" /> |
+
+- **Show chat on your stream (OBS Browser Source):** Copy `http://127.0.0.1:17890/obs` → in OBS go to **Sources → + → Browser**, paste the URL, and set dimensions (e.g. `400 × 600`). Click **Send Test** in GlassChat to verify it appears immediately.
+- **Dock interactive chat inside OBS Studio:** Copy `http://127.0.0.1:17890/dock` → in OBS go to **Docks → Custom Browser Docks**, name it `GlassChat`, and paste the URL.
 
 ---
 
 ## Features
 
 - **4 platforms only:** YouTube, Kick, X, and Twitch — no extra sources, alerts, TTS, AI/bots, interactive games, or monetization bloat.
+- **Built-in local OBS Overlay & Dock:** Instant `127.0.0.1` Browser Source (`/obs`) and interactive OBS Dock (`/dock`) with zero cloud dependencies.
+- **True Click-Through Game Overlay:** Vanishes header & reply bar and passes mouse clicks through to your game, waking smoothly after hovering for your configured delay.
 - **Frameless transparent window:** No OS menu bar, draggable across monitors, remembers size, position, and settings locally.
 - **Bottom-anchored chat:** New messages appear at the bottom showing `[Platform Icon] [Username]: [Message]`, with auto-scroll unless you scroll up.
 - **Clean local login sessions:** No third-party OAuth servers or API keys needed.
@@ -91,7 +99,7 @@ npm test
 ### Building for Windows
 
 ```bash
-# Unpacked Windows app in dist/win-unpacked/Social Stream Lite.exe
+# Unpacked Windows app in dist/win-unpacked/GlassChat.exe
 npm run build:dir
 
 # Windows Setup installer + portable .zip in dist/

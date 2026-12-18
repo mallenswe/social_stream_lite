@@ -49,6 +49,9 @@ const DEFAULT_SETTINGS = Object.freeze({
     enabled: false,
     hoverDelayMs: 3000
   }),
+  obs: Object.freeze({
+    port: 17890
+  }),
   windowBounds: Object.freeze({
     x: null,
     y: null,

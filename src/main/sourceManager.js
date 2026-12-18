@@ -15,7 +15,7 @@ const SOURCE_PARTITION = 'persist:sources';
 function getCleanChromeUserAgent(defaultUserAgent) {
   return String(defaultUserAgent || '')
     .replace(/\s*Electron\/[\d.]+/gi, '')
-    .replace(/\s*social-stream-lite\/[\d.]+/gi, '')
+    .replace(/\s*(social-stream-lite|glasschat)\/[\d.]+/gi, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }

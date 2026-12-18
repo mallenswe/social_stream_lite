@@ -113,7 +113,15 @@ async function run() {
     await page.screenshot({ path: path.join(MEDIA_DIR, '03-appearance-controls.png') });
 
     await page.click('#close-appearance');
-    await sleep(500);
+    await sleep(400);
+
+    // 3b. Show OBS Overlay & Dock panel
+    await page.click('#btn-obs');
+    await page.waitForSelector('#panel-obs:not(.hidden)');
+    await sleep(600);
+    await page.screenshot({ path: path.join(MEDIA_DIR, '06-obs-panel.png') });
+    await page.click('#close-obs');
+    await sleep(400);
 
     // 4. Open icon-only reply dropdown, send to Kick, then broadcast to All
     await page.click('#reply-target-btn');

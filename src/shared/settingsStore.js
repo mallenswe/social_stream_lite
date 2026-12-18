@@ -36,6 +36,7 @@ function normalizeSettings(raw) {
   const input = raw && typeof raw === 'object' ? raw : {};
   const rawApp = input.appearance && typeof input.appearance === 'object' ? input.appearance : {};
   const rawOverlay = input.overlay && typeof input.overlay === 'object' ? input.overlay : {};
+  const rawObs = input.obs && typeof input.obs === 'object' ? input.obs : {};
   const rawBounds = input.windowBounds && typeof input.windowBounds === 'object' ? input.windowBounds : {};
   const rawChannels = input.channels && typeof input.channels === 'object' ? input.channels : {};
 
@@ -71,6 +72,9 @@ function normalizeSettings(raw) {
         : DEFAULT_SETTINGS.overlay.enabled,
       hoverDelayMs: Math.round(clamp(rawOverlay.hoverDelayMs, 0, 15000, DEFAULT_SETTINGS.overlay.hoverDelayMs))
     },
+    obs: {
+      port: Math.round(clamp(rawObs.port, 1024, 65535, DEFAULT_SETTINGS.obs.port))
+    },
     windowBounds: {
       x: Number.isFinite(Number(rawBounds.x)) && rawBounds.x !== null ? Math.round(Number(rawBounds.x)) : null,
       y: Number.isFinite(Number(rawBounds.y)) && rawBounds.y !== null ? Math.round(Number(rawBounds.y)) : null,
@@ -94,6 +98,10 @@ function mergeSettings(current, patch) {
     overlay: {
       ...base.overlay,
       ...(p.overlay && typeof p.overlay === 'object' ? p.overlay : {})
+    },
+    obs: {
+      ...base.obs,
+      ...(p.obs && typeof p.obs === 'object' ? p.obs : {})
     },
     windowBounds: {
       ...base.windowBounds,

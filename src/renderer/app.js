@@ -30,6 +30,7 @@
     iconSoundOff: document.getElementById('icon-sound-off'),
     btnAppearance: document.getElementById('btn-appearance'),
     btnConnections: document.getElementById('btn-connections'),
+    btnObs: document.getElementById('btn-obs'),
     btnMinimize: document.getElementById('btn-minimize'),
     btnClose: document.getElementById('btn-close'),
 
@@ -51,6 +52,15 @@
     panelConnections: document.getElementById('panel-connections'),
     closeConnections: document.getElementById('close-connections'),
     connectionsList: document.getElementById('connections-list'),
+
+    panelObs: document.getElementById('panel-obs'),
+    closeObs: document.getElementById('close-obs'),
+    obsStatusBadge: document.getElementById('obs-status-badge'),
+    btnObsTest: document.getElementById('btn-obs-test'),
+    inputObsOverlayUrl: document.getElementById('input-obs-overlay-url'),
+    btnCopyObsOverlay: document.getElementById('btn-copy-obs-overlay'),
+    inputObsDockUrl: document.getElementById('input-obs-dock-url'),
+    btnCopyObsDock: document.getElementById('btn-copy-obs-dock'),
 
     chatViewport: document.getElementById('chat-viewport'),
     chatList: document.getElementById('chat-list'),
@@ -136,9 +146,24 @@
     const panelOpen =
       !els.panelAppearance.classList.contains('hidden') ||
       !els.panelConnections.classList.contains('hidden') ||
+      !els.panelObs.classList.contains('hidden') ||
       !els.replyTargetMenu.classList.contains('hidden');
     const typingReply = document.activeElement === els.replyInput;
     window.sslApi.setOverlayUiBusy(panelOpen || typingReply);
+  }
+
+  function applyObsInfo(info) {
+    if (!info) return;
+    els.inputObsOverlayUrl.value = info.overlayUrl || '';
+    els.inputObsDockUrl.value = info.dockUrl || '';
+    const count = Number(info.clientCount) || 0;
+    if (!info.running) {
+      els.obsStatusBadge.textContent = 'Local server stopped';
+    } else if (count > 0) {
+      els.obsStatusBadge.textContent = `OBS connected (${count} active) · port ${info.port}`;
+    } else {
+      els.obsStatusBadge.textContent = `Ready on 127.0.0.1:${info.port}`;
+    }
   }
 
   function applySoundUi(soundEnabled) {
@@ -370,17 +395,24 @@
   function togglePanel(panelName) {
     const showApp = panelName === 'appearance' && els.panelAppearance.classList.contains('hidden');
     const showConn = panelName === 'connections' && els.panelConnections.classList.contains('hidden');
+    const showObs = panelName === 'obs' && els.panelObs.classList.contains('hidden');
 
     els.panelAppearance.classList.toggle('hidden', !showApp);
     els.panelConnections.classList.toggle('hidden', !showConn);
+    els.panelObs.classList.toggle('hidden', !showObs);
 
     els.btnAppearance.classList.toggle('active', showApp);
     els.btnAppearance.setAttribute('aria-expanded', String(showApp));
     els.btnConnections.classList.toggle('active', showConn);
     els.btnConnections.setAttribute('aria-expanded', String(showConn));
+    els.btnObs.classList.toggle('active', showObs);
+    els.btnObs.setAttribute('aria-expanded', String(showObs));
 
     if (showConn) {
       renderConnectionsPanel();
+    }
+    if (showObs) {
+      window.sslApi.getObsInfo().then(applyObsInfo).catch(() => {});
     }
     syncOverlayUiBusy();
   }
@@ -414,6 +446,29 @@
 
     els.btnConnections.addEventListener('click', () => togglePanel('connections'));
     els.closeConnections.addEventListener('click', () => togglePanel(null));
+
+    els.btnObs.addEventListener('click', () => togglePanel('obs'));
+    els.closeObs.addEventListener('click', () => togglePanel(null));
+
+    const copyWithFeedback = async (inputEl, btnEl) => {
+      const val = inputEl.value;
+      if (!val) return;
+      try {
+        await navigator.clipboard.writeText(val);
+      } catch {
+        inputEl.select();
+        document.execCommand('copy');
+      }
+      const prev = btnEl.textContent;
+      btnEl.textContent = 'Copied!';
+      setTimeout(() => { btnEl.textContent = prev; }, 1500);
+    };
+
+    els.btnCopyObsOverlay.addEventListener('click', () => copyWithFeedback(els.inputObsOverlayUrl, els.btnCopyObsOverlay));
+    els.btnCopyObsDock.addEventListener('click', () => copyWithFeedback(els.inputObsDockUrl, els.btnCopyObsDock));
+    els.btnObsTest.addEventListener('click', () => {
+      window.sslApi.sendObsTestMessage();
+    });
 
     els.btnMinimize.addEventListener('click', () => window.sslApi.minimizeWindow());
     els.btnClose.addEventListener('click', () => window.sslApi.closeWindow());
@@ -553,10 +608,12 @@
     settings = await window.sslApi.getSettings();
     statuses = await window.sslApi.getStatuses();
     const overlayState = await window.sslApi.getOverlayState();
+    const obsInfo = await window.sslApi.getObsInfo();
 
     applyAppearance(settings.appearance);
     applyPinUi(settings.pinned);
     applyOverlayUi(settings.overlay, overlayState);
+    applyObsInfo(obsInfo);
     applySoundUi(settings.soundEnabled);
     renderReplyTarget(settings.replyTarget);
     renderStatusDots();
@@ -569,6 +626,10 @@
     window.sslApi.onStatuses((nextStatuses) => {
       statuses = nextStatuses || {};
       updateConnectionStatusesInPlace();
+    });
+
+    window.sslApi.onObsStatus((nextObs) => {
+      applyObsInfo(nextObs);
     });
 
     window.sslApi.onOverlayState((nextState) => {
