@@ -76,7 +76,12 @@ function extractKickMessage(ele) {
 function findKickChatInput(doc) {
   if (!doc || !doc.querySelector) return null;
   return (
-    doc.querySelector('[data-input="true"]') ||
+    doc.querySelector("[data-lexical-editor='true']") ||
+    doc.querySelector("[data-input='true'] [contenteditable='true']") ||
+    doc.querySelector("[data-input='true'] [role='textbox']") ||
+    doc.querySelector("#message-input [contenteditable='true']") ||
+    doc.querySelector("#message-input [role='textbox']") ||
+    doc.querySelector("[data-input='true']") ||
     doc.querySelector('#message-input') ||
     doc.querySelector('[contenteditable="true"][role="textbox"]') ||
     doc.querySelector('textarea[placeholder*="message" i], input[placeholder*="message" i]')

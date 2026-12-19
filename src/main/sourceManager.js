@@ -12,6 +12,60 @@ const { buildXInjectedScript } = require('./captures/xCapture');
 
 const SOURCE_PARTITION = 'persist:sources';
 
+const POINTER_FOCUS_SELECTORS = Object.freeze({
+  kick: [
+    "[data-lexical-editor='true']",
+    "[data-input='true'] [contenteditable='true']",
+    "[data-input='true'] [role='textbox']",
+    "#message-input [contenteditable='true']",
+    "#message-input [role='textbox']",
+    "[data-input='true']",
+    "#message-input",
+    "[contenteditable='true'][role='textbox']"
+  ],
+  twitch: [
+    "[data-a-target='chat-input'] [contenteditable='true']",
+    "[data-slate-editor='true']",
+    "[data-a-target='chat-input']",
+    "textarea[data-a-target='chat-input']"
+  ],
+  youtube: [
+    "yt-live-chat-text-input-field-renderer div#input[contenteditable]",
+    "div#input[contenteditable]",
+    "div#input"
+  ],
+  x: [
+    "textarea[aria-label='Send a message']",
+    "textarea[placeholder='Send a message']",
+    "textarea[inputmode='text']"
+  ]
+});
+
+function buildLocateComposerExpression(selectors) {
+  return `(() => {
+    const selectors = ${JSON.stringify(selectors)};
+    for (const sel of selectors) {
+      let el = null;
+      try { el = document.querySelector(sel); } catch {}
+      if (!el) continue;
+      if (el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+      try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch {}
+      const rect = el.getBoundingClientRect();
+      if (rect && rect.width > 0 && rect.height > 0) {
+        try { el.focus(); } catch {}
+        return {
+          found: true,
+          x: Math.round(rect.left + rect.width / 2),
+          y: Math.round(rect.top + rect.height / 2)
+        };
+      }
+      try { el.focus(); } catch {}
+      return { found: true, x: null, y: null };
+    }
+    return { found: false };
+  })()`;
+}
+
 function getCleanChromeUserAgent(defaultUserAgent) {
   return String(defaultUserAgent || '')
     .replace(/\s*Electron\/[\d.]+/gi, '')
@@ -261,6 +315,100 @@ class SourceManager {
     return { ok: true };
   }
 
+  async sendReplyWithCdp(win, platform, text) {
+    const dbg = win.webContents.debugger;
+    let attachedHere = false;
+
+    const sendEnter = async () => {
+      const keyEvent = {
+        key: 'Enter',
+        code: 'Enter',
+        windowsVirtualKeyCode: 13,
+        nativeVirtualKeyCode: 13
+      };
+      await dbg.sendCommand('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...keyEvent });
+      await new Promise((r) => setTimeout(r, 15));
+      await dbg.sendCommand('Input.dispatchKeyEvent', { type: 'char', ...keyEvent, text: '\r', unmodifiedText: '\r' });
+      await new Promise((r) => setTimeout(r, 15));
+      await dbg.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...keyEvent });
+    };
+
+    try {
+      if (!dbg.isAttached()) {
+        dbg.attach('1.3');
+        attachedHere = true;
+      }
+
+      const selectors = POINTER_FOCUS_SELECTORS[platform] || [];
+      const evalRes = await dbg.sendCommand('Runtime.evaluate', {
+        expression: buildLocateComposerExpression(selectors),
+        returnByValue: true
+      });
+      const pos = evalRes && evalRes.result && evalRes.result.value;
+
+      if (!pos || !pos.found) {
+        return {
+          ok: false,
+          error: `Chat input not found — open Connections and Sign In to ${PLATFORMS[platform]?.label || platform}`
+        };
+      }
+
+      // Trusted CDP pointer click establishes real Chromium browser focus even on hidden windows
+      if (typeof pos.x === 'number' && typeof pos.y === 'number') {
+        await dbg.sendCommand('Input.dispatchMouseEvent', {
+          type: 'mousePressed',
+          x: pos.x,
+          y: pos.y,
+          button: 'left',
+          clickCount: 1
+        });
+        await dbg.sendCommand('Input.dispatchMouseEvent', {
+          type: 'mouseReleased',
+          x: pos.x,
+          y: pos.y,
+          button: 'left',
+          clickCount: 1
+        });
+        await new Promise((r) => setTimeout(r, 50));
+      }
+
+      // Also call platform focus helper to clear any stale placeholder/draft state
+      await win.webContents.executeJavaScript(
+        'typeof window.__sslFocusChat === "function" ? window.__sslFocusChat() : false',
+        true
+      ).catch(() => {});
+
+      await new Promise((r) => setTimeout(r, 30));
+
+      // Insert text via CDP Input.insertText (works natively with Lexical, Slate, Polymer, and React)
+      await dbg.sendCommand('Input.insertText', { text });
+      await new Promise((r) => setTimeout(r, 60));
+
+      // X.com often requires a priming Enter before submit
+      if (platform === 'x') {
+        await sendEnter();
+        await new Promise((r) => setTimeout(r, 100));
+      }
+
+      await sendEnter();
+      await new Promise((r) => setTimeout(r, 90));
+
+      // If text is still sitting in the composer, click the platform's submit button as a fallback
+      await win.webContents.executeJavaScript(
+        'typeof window.__sslSubmitFallback === "function" ? window.__sslSubmitFallback() : false',
+        true
+      ).catch(() => {});
+
+      return { ok: true };
+    } finally {
+      if (attachedHere) {
+        try {
+          if (dbg.isAttached()) dbg.detach();
+        } catch {}
+      }
+    }
+  }
+
   async sendReplyToPlatform(platform, text) {
     if (platform === 'youtube' && this.youtubeOAuth && this.youtubeOAuth.getStatus().signedIn) {
       const currentUrl = (this.statuses.youtube && this.statuses.youtube.url) || '';
@@ -274,29 +422,35 @@ class SourceManager {
     }
 
     try {
-      const focused = await win.webContents.executeJavaScript(
-        'typeof window.__sslFocusChat === "function" ? window.__sslFocusChat() : false',
-        true
-      );
-      if (!focused) {
-        return { ok: false, error: 'Chat input unavailable (sign in required?)' };
+      return await this.sendReplyWithCdp(win, platform, text);
+    } catch (cdpErr) {
+      // Fallback if CDP debugger cannot attach
+      try {
+        win.webContents.focus();
+        const focused = await win.webContents.executeJavaScript(
+          'typeof window.__sslFocusChat === "function" ? window.__sslFocusChat() : false',
+          true
+        );
+        if (!focused) {
+          return {
+            ok: false,
+            error: `Chat input not found — open Connections and Sign In to ${PLATFORMS[platform]?.label || platform}`
+          };
+        }
+        await win.webContents.insertText(text);
+        await new Promise((r) => setTimeout(r, 50));
+        win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
+        win.webContents.sendInputEvent({ type: 'char', keyCode: '\r' });
+        win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+        await new Promise((r) => setTimeout(r, 90));
+        await win.webContents.executeJavaScript(
+          'typeof window.__sslSubmitFallback === "function" ? window.__sslSubmitFallback() : false',
+          true
+        );
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err.message || cdpErr.message || 'Send failed' };
       }
-
-      await win.webContents.insertText(text);
-      await new Promise((r) => setTimeout(r, 40));
-
-      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
-      win.webContents.sendInputEvent({ type: 'char', keyCode: '\r' });
-      win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
-
-      await new Promise((r) => setTimeout(r, 80));
-      await win.webContents.executeJavaScript(
-        'typeof window.__sslSubmitFallback === "function" ? window.__sslSubmitFallback() : false',
-        true
-      );
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: err.message || 'Send failed' };
     }
   }
 

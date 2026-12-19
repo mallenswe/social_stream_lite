@@ -53,6 +53,8 @@ function extractTwitchMessage(ele) {
 function findTwitchChatInput(doc) {
   if (!doc || !doc.querySelector) return null;
   return (
+    doc.querySelector('[data-a-target="chat-input"] [contenteditable="true"]') ||
+    doc.querySelector('[data-slate-editor="true"]') ||
     doc.querySelector('[data-a-target="chat-input"]') ||
     doc.querySelector('textarea[data-a-target="chat-input"]') ||
     doc.querySelector('[role="textbox"][data-a-target="chat-input"]')

@@ -86,11 +86,13 @@ test('Kick capture extracts chat messages and finds popout chat input', () => {
         <span class="chat-entry-content font-normal">Hi all, welcome to the chat!</span>
       </div>
     </div>
+    <div data-input="true"><div data-lexical-editor="true" contenteditable="true" role="textbox"></div></div>
   `);
   const wrapper = nestedDom.window.document.querySelector('[data-index="0"]');
   const inner = nestedDom.window.document.querySelector('[data-chat-entry="uuid-123"]');
   assert.equal(extractKickMessage(wrapper), null);
   assert.equal(extractKickMessage(inner).id, 'kick:uuid-123');
+  assert.equal(findKickChatInput(nestedDom.window.document).getAttribute('data-lexical-editor'), 'true');
 });
 
 test('Twitch capture extracts chat messages and finds chat input', () => {
