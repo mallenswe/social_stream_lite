@@ -111,4 +111,4 @@ Building locally on your own Windows machine produces a clean executable with no
 
 ## License
 
-GPL-3.0-only (see [LICENSE](LICENSE)). The original upstream `steveseguin/social_stream` fork is preserved on the `backup` branch.
+GPL-3.0-only (see [LICENSE](LICENSE)).
