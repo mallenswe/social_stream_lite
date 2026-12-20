@@ -81,6 +81,12 @@ function renderObsOverlayHtml() {
 
       const list = document.getElementById('chat-list');
       const seen = new Set();
+      let currentSessionId = null;
+
+      function clearAll() {
+        list.textContent = '';
+        seen.clear();
+      }
 
       function applyAppearance(app) {
         if (!app || Number.isFinite(customFont) && customFont >= 10) return;
@@ -120,17 +126,39 @@ function renderObsOverlayHtml() {
         }
       }
 
+      function removeMessage(payload) {
+        if (!payload) return;
+        if (payload.clearPlatform && payload.platform) {
+          list.querySelectorAll('.row[data-platform="' + payload.platform + '"]').forEach((el) => el.remove());
+          return;
+        }
+        if (payload.id) {
+          seen.delete(payload.id);
+          list.querySelectorAll('.row').forEach((el) => {
+            if (el.dataset.messageId === payload.id) el.remove();
+          });
+        }
+      }
+
       const es = new EventSource('/events');
       es.onmessage = (ev) => {
         try {
           const payload = JSON.parse(ev.data);
           if (payload.type === 'init') {
+            if (payload.sessionId && payload.sessionId !== currentSessionId) {
+              clearAll();
+              currentSessionId = payload.sessionId;
+            }
             applyAppearance(payload.appearance);
             if (showHistory && Array.isArray(payload.messages)) {
               payload.messages.forEach(addMessage);
             }
+          } else if (payload.type === 'clear') {
+            clearAll();
           } else if (payload.type === 'message') {
             addMessage(payload.message);
+          } else if (payload.type === 'delete') {
+            removeMessage(payload);
           } else if (payload.type === 'appearance') {
             applyAppearance(payload.appearance);
           }
@@ -266,7 +294,13 @@ function renderObsDockHtml() {
       const replyInput = document.getElementById('reply-input');
       const sendBtn = document.getElementById('send-btn');
       const seen = new Set();
+      let currentSessionId = null;
       let timer = null;
+
+      function clearAll() {
+        list.textContent = '';
+        seen.clear();
+      }
 
       function showFeedback(text, ok) {
         if (timer) clearTimeout(timer);
@@ -352,14 +386,38 @@ function renderObsDockHtml() {
       sendBtn.addEventListener('click', sendReply);
       replyInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendReply(); });
 
+      function removeMessage(payload) {
+        if (!payload) return;
+        if (payload.clearPlatform && payload.platform) {
+          list.querySelectorAll('.row[data-platform="' + payload.platform + '"]').forEach((el) => el.remove());
+          return;
+        }
+        if (payload.id) {
+          seen.delete(payload.id);
+          list.querySelectorAll('.row').forEach((el) => {
+            if (el.dataset.messageId === payload.id) el.remove();
+          });
+        }
+      }
+
       const es = new EventSource('/events');
       es.onmessage = (ev) => {
         try {
           const payload = JSON.parse(ev.data);
-          if (payload.type === 'init' && Array.isArray(payload.messages)) {
-            payload.messages.forEach(addMessage);
+          if (payload.type === 'init') {
+            if (payload.sessionId && payload.sessionId !== currentSessionId) {
+              clearAll();
+              currentSessionId = payload.sessionId;
+            }
+            if (Array.isArray(payload.messages)) {
+              payload.messages.forEach(addMessage);
+            }
+          } else if (payload.type === 'clear') {
+            clearAll();
           } else if (payload.type === 'message') {
             addMessage(payload.message);
+          } else if (payload.type === 'delete') {
+            removeMessage(payload);
           }
         } catch {}
       };
@@ -379,6 +437,7 @@ class ObsLocalServer {
 
     this.server = null;
     this.port = null;
+    this.sessionId = '';
     this.clients = new Set();
     this.recentMessages = [];
     this.keepaliveTimer = null;
@@ -416,6 +475,24 @@ class ObsLocalServer {
     this.broadcast({ type: 'message', message });
   }
 
+  clearAll() {
+    this.recentMessages = [];
+    this.broadcast({ type: 'clear' });
+  }
+
+  deleteMessage(payload) {
+    if (!payload) return;
+    if (payload.clearPlatform && payload.platform) {
+      this.recentMessages = this.recentMessages.filter((m) => m.platform !== payload.platform);
+      this.broadcast({ type: 'delete', platform: payload.platform, clearPlatform: true });
+      return;
+    }
+    if (payload.id) {
+      this.recentMessages = this.recentMessages.filter((m) => m.id !== payload.id);
+      this.broadcast({ type: 'delete', id: payload.id, platform: payload.platform || '' });
+    }
+  }
+
   pushAppearance(appearance) {
     if (!appearance) return;
     this.broadcast({ type: 'appearance', appearance });
@@ -448,6 +525,7 @@ class ObsLocalServer {
 
       const initPayload = {
         type: 'init',
+        sessionId: this.sessionId,
         messages: this.recentMessages,
         appearance: this.getAppearance()
       };
@@ -532,6 +610,7 @@ class ObsLocalServer {
 
     this.server = server;
     this.port = server.address().port;
+    this.sessionId = `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
 
     this.keepaliveTimer = setInterval(() => {
       for (const res of this.clients) {
@@ -551,6 +630,10 @@ class ObsLocalServer {
       clearInterval(this.keepaliveTimer);
       this.keepaliveTimer = null;
     }
+    // Notify OBS overlays & docks to clear stale chat when GlassChat closes
+    this.broadcast({ type: 'clear' });
+    this.recentMessages = [];
+    this.sessionId = '';
     for (const res of this.clients) {
       try { res.end(); } catch {}
     }

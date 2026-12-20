@@ -3,7 +3,7 @@
 const path = require('path');
 const { BrowserWindow, session } = require('electron');
 const { PLATFORMS, PLATFORM_ORDER } = require('../shared/constants');
-const { resolvePlatformUrl } = require('../shared/urlResolver');
+const { resolvePlatformUrl, extractYouTubeLiveVideoIdFromHtml } = require('../shared/urlResolver');
 const { normalizeMessage, MessageDeduplicator, resolveReplyTargets } = require('../shared/messageFormatter');
 const { buildYouTubeInjectedScript } = require('./captures/youtubeCapture');
 const { buildKickInjectedScript } = require('./captures/kickCapture');
@@ -11,6 +11,7 @@ const { buildTwitchInjectedScript } = require('./captures/twitchCapture');
 const { buildXInjectedScript } = require('./captures/xCapture');
 
 const SOURCE_PARTITION = 'persist:sources';
+const YOUTUBE_LIVE_POLL_INTERVAL_MS = 15000;
 
 const POINTER_FOCUS_SELECTORS = Object.freeze({
   kick: [
@@ -41,7 +42,14 @@ const POINTER_FOCUS_SELECTORS = Object.freeze({
   ]
 });
 
-function buildLocateComposerExpression(selectors) {
+const SEND_BUTTON_SELECTORS = Object.freeze({
+  kick: ['#send-message-button', 'button[aria-label="Chat" i]', 'button[type="submit"]'],
+  twitch: ['[data-a-target="chat-send-button"]'],
+  youtube: ['#send-button button', 'yt-button-renderer#send-button button'],
+  x: ['button[aria-label="Send" i]', 'button[data-testid="sendMessageButton"]', 'button[type="submit"]']
+});
+
+function buildLocateElementExpression(selectors, doFocus = false) {
   return `(() => {
     const selectors = ${JSON.stringify(selectors)};
     for (const sel of selectors) {
@@ -51,18 +59,47 @@ function buildLocateComposerExpression(selectors) {
       if (el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
       try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch {}
       const rect = el.getBoundingClientRect();
-      if (rect && rect.width > 0 && rect.height > 0) {
+      if (${doFocus ? 'true' : 'false'}) {
         try { el.focus(); } catch {}
+      }
+      if (rect && rect.width > 0 && rect.height > 0) {
         return {
           found: true,
           x: Math.round(rect.left + rect.width / 2),
-          y: Math.round(rect.top + rect.height / 2)
+          y: Math.round(rect.top + rect.height / 2),
+          text: ((el.isContentEditable ? el.textContent : el.value) || '').trim()
         };
       }
-      try { el.focus(); } catch {}
-      return { found: true, x: null, y: null };
+      return {
+        found: true,
+        x: null,
+        y: null,
+        text: ((el.isContentEditable ? el.textContent : el.value) || '').trim()
+      };
     }
-    return { found: false };
+    return { found: false, text: '' };
+  })()`;
+}
+
+function buildPostSendCheckExpression(selectors) {
+  return `(() => {
+    const selectors = ${JSON.stringify(selectors)};
+    let remainingText = '';
+    for (const sel of selectors) {
+      let el = null;
+      try { el = document.querySelector(sel); } catch {}
+      if (!el) continue;
+      remainingText = ((el.isContentEditable ? el.textContent : el.value) || '').trim();
+      break;
+    }
+    const dialogs = Array.from(document.querySelectorAll('[role="dialog"], .modal, [data-testid*="login" i]'));
+    const loginModalVisible = dialogs.some((d) => {
+      const rect = d.getBoundingClientRect();
+      if (!rect || rect.width === 0 || rect.height === 0) return false;
+      const t = (d.textContent || '').toLowerCase();
+      return t.includes('log in') || t.includes('sign in') || t.includes('create an account');
+    });
+    return { remainingText, loginModalVisible };
   })()`;
 }
 
@@ -90,8 +127,9 @@ function getInjectedScript(platform) {
 }
 
 class SourceManager {
-  constructor({ onMessage, onStatusChange, youtubeOAuth = null, getChannelInput = null }) {
+  constructor({ onMessage, onDelete, onStatusChange, youtubeOAuth = null, getChannelInput = null }) {
     this.onMessage = onMessage || (() => {});
+    this.onDelete = onDelete || (() => {});
     this.onStatusChange = onStatusChange || (() => {});
     this.youtubeOAuth = youtubeOAuth;
     this.getChannelInput = getChannelInput || (() => '');
@@ -101,6 +139,8 @@ class SourceManager {
     this.statuses = {};
     this.userAgent = '';
     this.destroyed = false;
+    this.youtubeLivePollTimer = null;
+    this.youtubeChannelLiveUrl = '';
 
     for (const p of PLATFORM_ORDER) {
       this.statuses[p] = {
@@ -143,6 +183,60 @@ class SourceManager {
     });
   }
 
+  stopYouTubeLivePoller() {
+    if (this.youtubeLivePollTimer) {
+      clearInterval(this.youtubeLivePollTimer);
+      this.youtubeLivePollTimer = null;
+    }
+  }
+
+  startYouTubeLivePoller(channelLiveUrl) {
+    this.stopYouTubeLivePoller();
+    if (!channelLiveUrl || !channelLiveUrl.includes('youtube.com')) return;
+    this.youtubeChannelLiveUrl = channelLiveUrl;
+
+    const checkNow = async () => {
+      if (this.destroyed) {
+        this.stopYouTubeLivePoller();
+        return;
+      }
+      const win = this.windows.get('youtube');
+      if (!win || win.isDestroyed()) {
+        this.stopYouTubeLivePoller();
+        return;
+      }
+      if (this.statuses.youtube && this.statuses.youtube.state === 'connected') {
+        this.stopYouTubeLivePoller();
+        return;
+      }
+
+      try {
+        const srcSession = session.fromPartition(SOURCE_PARTITION);
+        const res = await srcSession.fetch(channelLiveUrl, {
+          headers: { 'User-Agent': this.userAgent || '' },
+          redirect: 'follow'
+        });
+        if (!res.ok) return;
+        const html = await res.text();
+        const videoId = extractYouTubeLiveVideoIdFromHtml(html, res.url || '');
+        if (videoId && !this.destroyed && !win.isDestroyed()) {
+          const popoutUrl = `https://www.youtube.com/live_chat?is_popout=1&v=${encodeURIComponent(videoId)}`;
+          this.stopYouTubeLivePoller();
+          this.setStatus('youtube', {
+            state: 'connecting',
+            detail: 'Live stream detected — opening chat...',
+            url: popoutUrl
+          });
+          win.loadURL(popoutUrl, { userAgent: this.userAgent }).catch(() => {});
+        }
+      } catch {
+        // Ignore transient network errors and retry on next tick
+      }
+    };
+
+    this.youtubeLivePollTimer = setInterval(checkNow, YOUTUBE_LIVE_POLL_INTERVAL_MS);
+  }
+
   handleSourceMessage(webContentsId, rawPayload) {
     const platform = this.findPlatformByWebContentsId(webContentsId);
     if (!platform) return;
@@ -152,6 +246,18 @@ class SourceManager {
     this.onMessage(normalized);
   }
 
+  handleSourceDelete(webContentsId, rawPayload) {
+    const platform = this.findPlatformByWebContentsId(webContentsId);
+    if (!platform || !rawPayload || typeof rawPayload !== 'object') return;
+    if (rawPayload.clearPlatform) {
+      this.onDelete({ platform, clearPlatform: true });
+      return;
+    }
+    const id = typeof rawPayload.id === 'string' ? rawPayload.id.trim() : '';
+    if (!id) return;
+    this.onDelete({ platform, id });
+  }
+
   handleSourceStatus(webContentsId, status) {
     const platform = this.findPlatformByWebContentsId(webContentsId);
     if (!platform || !status || typeof status !== 'object') return;
@@ -159,6 +265,7 @@ class SourceManager {
     if (status.state === 'redirect' && typeof status.redirectUrl === 'string') {
       const win = this.windows.get(platform);
       if (win && !win.isDestroyed()) {
+        if (platform === 'youtube') this.stopYouTubeLivePoller();
         this.setStatus(platform, {
           state: 'connecting',
           detail: status.detail || 'Opening live chat...',
@@ -169,6 +276,19 @@ class SourceManager {
         });
       }
       return;
+    }
+
+    if (platform === 'youtube') {
+      if (status.state === 'connected') {
+        this.stopYouTubeLivePoller();
+      } else if (status.state === 'offline' && this.youtubeChannelLiveUrl) {
+        this.startYouTubeLivePoller(this.youtubeChannelLiveUrl);
+        this.setStatus(platform, {
+          state: 'offline',
+          detail: 'Offline (checking every 15s for live stream)'
+        });
+        return;
+      }
     }
 
     this.setStatus(platform, {
@@ -202,6 +322,9 @@ class SourceManager {
     }
 
     this.disconnect(platform, false);
+    if (platform === 'youtube') {
+      this.youtubeChannelLiveUrl = url.includes('/live_chat') ? '' : url;
+    }
     this.setStatus(platform, { state: 'connecting', detail: 'Connecting...', url });
 
     const win = new BrowserWindow({
@@ -239,6 +362,7 @@ class SourceManager {
     win.on('closed', () => {
       if (this.windows.get(platform) === win) {
         this.windows.delete(platform);
+        if (platform === 'youtube') this.stopYouTubeLivePoller();
         this.setStatus(platform, { state: 'disconnected', detail: 'Disconnected' });
       }
     });
@@ -256,6 +380,10 @@ class SourceManager {
   }
 
   disconnect(platform, emitUpdate = true) {
+    if (platform === 'youtube') {
+      this.stopYouTubeLivePoller();
+      this.youtubeChannelLiveUrl = '';
+    }
     const existing = this.windows.get(platform);
     if (existing) {
       this.windows.delete(platform);
@@ -294,7 +422,6 @@ class SourceManager {
     this.loginWindows.set(platform, win);
     win.on('closed', () => {
       this.loginWindows.delete(platform);
-      // Reload active hidden source window so fresh login cookies apply immediately
       const activeWin = this.windows.get(platform);
       if (activeWin && !activeWin.isDestroyed()) {
         activeWin.webContents.reload();
@@ -315,7 +442,58 @@ class SourceManager {
     return { ok: true };
   }
 
+  async checkRealPlatformAuth(win, platform) {
+    const currentUrl = win.webContents.getURL() || '';
+    // Skip real-site auth check on local mock test servers
+    if (currentUrl.startsWith('http://127.0.0.1') || currentUrl.startsWith('http://localhost')) {
+      return { authenticated: true };
+    }
+
+    if (platform === 'kick' && currentUrl.includes('kick.com')) {
+      try {
+        const res = await win.webContents.executeJavaScript(`(async () => {
+          try {
+            const r = await fetch('/api/v1/user', { credentials: 'include' });
+            return { status: r.status, ok: r.ok };
+          } catch {
+            return { status: 0, ok: false };
+          }
+        })()`, true);
+        if (res && (res.status === 401 || res.status === 403)) {
+          return {
+            authenticated: false,
+            error: 'Not signed in to Kick — open Connections and click Sign In for Kick first'
+          };
+        }
+      } catch {}
+    }
+
+    return { authenticated: true };
+  }
+
+  async dispatchCdpClick(dbg, x, y) {
+    await dbg.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x,
+      y,
+      button: 'left',
+      clickCount: 1
+    });
+    await dbg.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x,
+      y,
+      button: 'left',
+      clickCount: 1
+    });
+  }
+
   async sendReplyWithCdp(win, platform, text) {
+    const auth = await this.checkRealPlatformAuth(win, platform);
+    if (!auth.authenticated) {
+      return { ok: false, error: auth.error };
+    }
+
     const dbg = win.webContents.debugger;
     let attachedHere = false;
 
@@ -341,7 +519,7 @@ class SourceManager {
 
       const selectors = POINTER_FOCUS_SELECTORS[platform] || [];
       const evalRes = await dbg.sendCommand('Runtime.evaluate', {
-        expression: buildLocateComposerExpression(selectors),
+        expression: buildLocateElementExpression(selectors, true),
         returnByValue: true
       });
       const pos = evalRes && evalRes.result && evalRes.result.value;
@@ -353,26 +531,11 @@ class SourceManager {
         };
       }
 
-      // Trusted CDP pointer click establishes real Chromium browser focus even on hidden windows
       if (typeof pos.x === 'number' && typeof pos.y === 'number') {
-        await dbg.sendCommand('Input.dispatchMouseEvent', {
-          type: 'mousePressed',
-          x: pos.x,
-          y: pos.y,
-          button: 'left',
-          clickCount: 1
-        });
-        await dbg.sendCommand('Input.dispatchMouseEvent', {
-          type: 'mouseReleased',
-          x: pos.x,
-          y: pos.y,
-          button: 'left',
-          clickCount: 1
-        });
+        await this.dispatchCdpClick(dbg, pos.x, pos.y);
         await new Promise((r) => setTimeout(r, 50));
       }
 
-      // Also call platform focus helper to clear any stale placeholder/draft state
       await win.webContents.executeJavaScript(
         'typeof window.__sslFocusChat === "function" ? window.__sslFocusChat() : false',
         true
@@ -380,24 +543,95 @@ class SourceManager {
 
       await new Promise((r) => setTimeout(r, 30));
 
-      // Insert text via CDP Input.insertText (works natively with Lexical, Slate, Polymer, and React)
-      await dbg.sendCommand('Input.insertText', { text });
-      await new Promise((r) => setTimeout(r, 60));
+      // Clear any leftover text via Ctrl+A + Backspace before inserting
+      await dbg.sendCommand('Input.dispatchKeyEvent', {
+        type: 'rawKeyDown',
+        key: 'a',
+        code: 'KeyA',
+        windowsVirtualKeyCode: 65,
+        nativeVirtualKeyCode: 65,
+        modifiers: 2
+      });
+      await dbg.sendCommand('Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key: 'a',
+        code: 'KeyA',
+        windowsVirtualKeyCode: 65,
+        nativeVirtualKeyCode: 65,
+        modifiers: 2
+      });
+      await dbg.sendCommand('Input.dispatchKeyEvent', {
+        type: 'rawKeyDown',
+        key: 'Backspace',
+        code: 'Backspace',
+        windowsVirtualKeyCode: 8,
+        nativeVirtualKeyCode: 8
+      });
+      await dbg.sendCommand('Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key: 'Backspace',
+        code: 'Backspace',
+        windowsVirtualKeyCode: 8,
+        nativeVirtualKeyCode: 8
+      });
+      await new Promise((r) => setTimeout(r, 25));
 
-      // X.com often requires a priming Enter before submit
+      await dbg.sendCommand('Input.insertText', { text });
+      await new Promise((r) => setTimeout(r, 70));
+
       if (platform === 'x') {
         await sendEnter();
         await new Promise((r) => setTimeout(r, 100));
       }
 
       await sendEnter();
-      await new Promise((r) => setTimeout(r, 90));
+      await new Promise((r) => setTimeout(r, 120));
 
-      // If text is still sitting in the composer, click the platform's submit button as a fallback
-      await win.webContents.executeJavaScript(
-        'typeof window.__sslSubmitFallback === "function" ? window.__sslSubmitFallback() : false',
-        true
-      ).catch(() => {});
+      // Check if message is still sitting in the box — if so, click the Send button via trusted CDP click
+      let checkRes = await dbg.sendCommand('Runtime.evaluate', {
+        expression: buildPostSendCheckExpression(selectors),
+        returnByValue: true
+      });
+      let state = (checkRes && checkRes.result && checkRes.result.value) || { remainingText: '', loginModalVisible: false };
+
+      if (state.remainingText && !state.loginModalVisible) {
+        const sendBtnSelectors = SEND_BUTTON_SELECTORS[platform] || [];
+        const btnEval = await dbg.sendCommand('Runtime.evaluate', {
+          expression: buildLocateElementExpression(sendBtnSelectors, false),
+          returnByValue: true
+        });
+        const btnPos = btnEval && btnEval.result && btnEval.result.value;
+        if (btnPos && btnPos.found && typeof btnPos.x === 'number' && typeof btnPos.y === 'number') {
+          await this.dispatchCdpClick(dbg, btnPos.x, btnPos.y);
+          await new Promise((r) => setTimeout(r, 150));
+        } else {
+          await win.webContents.executeJavaScript(
+            'typeof window.__sslSubmitFallback === "function" ? window.__sslSubmitFallback() : false',
+            true
+          ).catch(() => {});
+          await new Promise((r) => setTimeout(r, 150));
+        }
+
+        checkRes = await dbg.sendCommand('Runtime.evaluate', {
+          expression: buildPostSendCheckExpression(selectors),
+          returnByValue: true
+        });
+        state = (checkRes && checkRes.result && checkRes.result.value) || { remainingText: '', loginModalVisible: false };
+      }
+
+      if (state.loginModalVisible) {
+        return {
+          ok: false,
+          error: `Sign in required for ${PLATFORMS[platform]?.label || platform}`
+        };
+      }
+
+      if (state.remainingText && state.remainingText.includes(text.slice(0, Math.min(text.length, 24)))) {
+        return {
+          ok: false,
+          error: `${PLATFORMS[platform]?.label || platform} did not submit the message (check Sign In / chat permissions)`
+        };
+      }
 
       return { ok: true };
     } finally {
@@ -410,10 +644,16 @@ class SourceManager {
   }
 
   async sendReplyToPlatform(platform, text) {
-    if (platform === 'youtube' && this.youtubeOAuth && this.youtubeOAuth.getStatus().signedIn) {
-      const currentUrl = (this.statuses.youtube && this.statuses.youtube.url) || '';
-      const channelInput = this.getChannelInput('youtube') || '';
-      return this.youtubeOAuth.sendChatMessage(text, channelInput, currentUrl);
+    if (platform === 'youtube') {
+      if (this.youtubeOAuth && this.youtubeOAuth.getStatus().signedIn) {
+        const currentUrl = (this.statuses.youtube && this.statuses.youtube.url) || '';
+        const channelInput = this.getChannelInput('youtube') || '';
+        return this.youtubeOAuth.sendChatMessage(text, channelInput, currentUrl);
+      }
+      const ytUrl = (this.statuses.youtube && this.statuses.youtube.url) || '';
+      if (ytUrl.includes('youtube.com')) {
+        return { ok: false, error: 'YouTube requires Google OAuth sign-in to send replies' };
+      }
     }
 
     const win = this.windows.get(platform);
@@ -424,33 +664,7 @@ class SourceManager {
     try {
       return await this.sendReplyWithCdp(win, platform, text);
     } catch (cdpErr) {
-      // Fallback if CDP debugger cannot attach
-      try {
-        win.webContents.focus();
-        const focused = await win.webContents.executeJavaScript(
-          'typeof window.__sslFocusChat === "function" ? window.__sslFocusChat() : false',
-          true
-        );
-        if (!focused) {
-          return {
-            ok: false,
-            error: `Chat input not found — open Connections and Sign In to ${PLATFORMS[platform]?.label || platform}`
-          };
-        }
-        await win.webContents.insertText(text);
-        await new Promise((r) => setTimeout(r, 50));
-        win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
-        win.webContents.sendInputEvent({ type: 'char', keyCode: '\r' });
-        win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
-        await new Promise((r) => setTimeout(r, 90));
-        await win.webContents.executeJavaScript(
-          'typeof window.__sslSubmitFallback === "function" ? window.__sslSubmitFallback() : false',
-          true
-        );
-        return { ok: true };
-      } catch (err) {
-        return { ok: false, error: err.message || cdpErr.message || 'Send failed' };
-      }
+      return { ok: false, error: cdpErr.message || 'Send failed' };
     }
   }
 
@@ -501,6 +715,7 @@ class SourceManager {
 
   destroyAll() {
     this.destroyed = true;
+    this.stopYouTubeLivePoller();
     for (const platform of PLATFORM_ORDER) {
       this.disconnect(platform, false);
     }

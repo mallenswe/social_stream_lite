@@ -94,6 +94,8 @@ test('ObsLocalServer serves OBS overlay, OBS dock, icons, SSE messages, and dock
               if (received.length === 1) {
                 server.pushMessage({ id: 'm2', platform: 'kick', username: 'Sam', text: 'Second!' });
               } else if (received.length === 2) {
+                server.deleteMessage({ id: 'm2', platform: 'kick' });
+              } else if (received.length === 3) {
                 req.destroy();
                 resolve(received);
               }
@@ -102,18 +104,52 @@ test('ObsLocalServer serves OBS overlay, OBS dock, icons, SSE messages, and dock
         });
       });
       req.on('error', (err) => {
-        if (received.length >= 2) resolve(received);
+        if (received.length >= 3) resolve(received);
         else reject(err);
       });
     });
 
     assert.equal(events[0].type, 'init');
+    assert.ok(events[0].sessionId);
     assert.equal(events[0].messages[0].text, 'First!');
     assert.equal(events[1].type, 'message');
     assert.equal(events[1].message.text, 'Second!');
+    assert.equal(events[2].type, 'delete');
+    assert.equal(events[2].id, 'm2');
+    assert.equal(server.recentMessages.some((m) => m.id === 'm2'), false);
+
+    // Verify stop() sends a clear event to connected OBS clients so stale chat disappears on close
+    const closeEvents = await new Promise((resolve, reject) => {
+      const received = [];
+      const req = http.get(`http://127.0.0.1:${info.port}/events`, (res) => {
+        res.setEncoding('utf8');
+        let buf = '';
+        res.on('data', (chunk) => {
+          buf += chunk;
+          const parts = buf.split('\n\n');
+          buf = parts.pop();
+          for (const part of parts) {
+            const line = part.trim();
+            if (line.startsWith('data: ')) {
+              received.push(JSON.parse(line.slice(6)));
+              if (received.length === 1) {
+                server.stop();
+              }
+            }
+          }
+        });
+        res.on('end', () => resolve(received));
+      });
+      req.on('error', () => resolve(received));
+    });
+    assert.ok(closeEvents.some((e) => e.type === 'clear'));
+
+    // Restart server to verify a fresh sessionId is issued and reply API works
+    const info2 = await server.start(0);
+    assert.notEqual(server.sessionId, events[0].sessionId);
 
     // Verify OBS dock reply endpoint
-    const replyRes = await postJson(`http://127.0.0.1:${info.port}/api/reply`, {
+    const replyRes = await postJson(`http://127.0.0.1:${info2.port}/api/reply`, {
       target: 'kick',
       text: 'Hello from OBS Dock!'
     });

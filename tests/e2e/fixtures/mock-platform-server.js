@@ -88,6 +88,14 @@ function createPlatformHtml(platform) {
         const es = new EventSource('/events/kick');
         es.onmessage = (ev) => {
           const m = JSON.parse(ev.data);
+          if (m.action === 'delete') {
+            const target = list.querySelector('[data-chat-entry="' + m.id + '"]');
+            if (target) {
+              const content = target.querySelector('.chat-entry-content');
+              if (content) content.textContent = 'Deleted by a moderator';
+            }
+            return;
+          }
           appendMsg(m.id, m.username, m.text);
         };
       </script>
@@ -229,6 +237,12 @@ function startMockPlatformServer() {
         receivedReplies,
         pushMessage(platform, msg) {
           const payload = `data: ${JSON.stringify(msg)}\n\n`;
+          for (const res of clients[platform]) {
+            res.write(payload);
+          }
+        },
+        deleteMessage(platform, id) {
+          const payload = `data: ${JSON.stringify({ action: 'delete', id })}\n\n`;
           for (const res of clients[platform]) {
             res.write(payload);
           }

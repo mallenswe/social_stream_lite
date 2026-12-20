@@ -7,7 +7,8 @@ const {
   resolveYouTubeUrl,
   resolveKickUrl,
   resolveTwitchUrl,
-  resolveXUrl
+  resolveXUrl,
+  extractYouTubeLiveVideoIdFromHtml
 } = require('../../src/shared/urlResolver');
 
 test('YouTube URL resolution supports @handles, channel URLs, watch URLs, and popout URLs', () => {
@@ -100,4 +101,15 @@ test('resolvePlatformUrl rejects unsupported platforms', () => {
   assert.equal(resolvePlatformUrl('tiktok', 'someone'), null);
   assert.equal(resolvePlatformUrl('facebook', 'someone'), null);
   assert.equal(resolvePlatformUrl('youtube', '@UNSCODST'), 'https://www.youtube.com/@UNSCODST/live');
+});
+
+test('extractYouTubeLiveVideoIdFromHtml detects offline vs live broadcasts accurately', () => {
+  const offlineHtml = '<html><head><link rel="canonical" href="https://www.youtube.com/@UNSCODST"></head><body>Offline channel</body></html>';
+  assert.equal(extractYouTubeLiveVideoIdFromHtml(offlineHtml), null);
+
+  const liveHtml = '<html><head><link rel="canonical" href="https://www.youtube.com/watch?v=AbCdEf12345"></head><script>var x={"isLiveNow":true,"videoId":"AbCdEf12345"};</script></html>';
+  assert.equal(extractYouTubeLiveVideoIdFromHtml(liveHtml), 'AbCdEf12345');
+
+  const liveJsonOnly = '<html><script>{"videoDetails":{"videoId":"ZyXwVu98765","isLive":true}}</script></html>';
+  assert.equal(extractYouTubeLiveVideoIdFromHtml(liveJsonOnly), 'ZyXwVu98765');
 });

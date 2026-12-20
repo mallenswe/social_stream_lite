@@ -172,6 +172,39 @@ function resolveXUrl(raw) {
   return null;
 }
 
+function extractYouTubeLiveVideoIdFromHtml(html, finalUrl = '') {
+  const text = String(html || '');
+  const urlStr = String(finalUrl || '');
+
+  // Check explicit live indicators in YouTube's initial player/channel payload
+  const isLiveNow =
+    /"isLiveNow"\s*:\s*true/.test(text) ||
+    /"isLive"\s*:\s*true/.test(text) ||
+    /"liveBroadcastDetails"\s*:\s*\{[^}]*"isLiveNow"\s*:\s*true/.test(text);
+
+  if (!isLiveNow) {
+    return null;
+  }
+
+  // Prefer canonical watch URL or final redirected watch URL
+  const canonicalMatch = text.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']https?:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})["']/i);
+  if (canonicalMatch) return canonicalMatch[1];
+
+  const finalWatchMatch = urlStr.match(/[?&]v=([A-Za-z0-9_-]{11})/);
+  if (finalWatchMatch) return finalWatchMatch[1];
+
+  const ogMatch = text.match(/property=["']og:url["'][^>]+content=["']https?:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})["']/i);
+  if (ogMatch) return ogMatch[1];
+
+  const jsonVideoMatch = text.match(/"videoDetails"\s*:\s*\{[^}]*"videoId"\s*:\s*"([A-Za-z0-9_-]{11})"/);
+  if (jsonVideoMatch) return jsonVideoMatch[1];
+
+  const currentVideoMatch = text.match(/"videoId"\s*:\s*"([A-Za-z0-9_-]{11})"/);
+  if (currentVideoMatch) return currentVideoMatch[1];
+
+  return null;
+}
+
 function resolvePlatformUrl(platform, raw) {
   switch (platform) {
     case 'youtube':
@@ -192,5 +225,6 @@ module.exports = {
   resolveYouTubeUrl,
   resolveKickUrl,
   resolveTwitchUrl,
-  resolveXUrl
+  resolveXUrl,
+  extractYouTubeLiveVideoIdFromHtml
 };

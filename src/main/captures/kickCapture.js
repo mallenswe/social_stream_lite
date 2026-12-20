@@ -1,5 +1,7 @@
 'use strict';
 
+const KICK_DELETE_TEXTS = new Set(['deleted by a moderator', '(deleted)', 'message deleted']);
+
 function isKickWrapperRow(ele) {
   if (!ele || !ele.matches || !ele.querySelector) return false;
   if (ele.matches('[data-index]') && !ele.hasAttribute('data-chat-entry') && ele.querySelector('[data-chat-entry]')) {
@@ -8,9 +10,34 @@ function isKickWrapperRow(ele) {
   return false;
 }
 
+function isKickDeletedRow(ele) {
+  if (!ele || !ele.textContent) return false;
+  const full = ele.textContent.replace(/\s+/g, ' ').trim().toLowerCase();
+  if (KICK_DELETE_TEXTS.has(full)) return true;
+  if (ele.querySelectorAll) {
+    const labels = ele.querySelectorAll('span.font-semibold, span, p, div');
+    for (const node of labels) {
+      if (node.children && node.children.length > 0) continue;
+      const t = (node.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (KICK_DELETE_TEXTS.has(t)) return true;
+    }
+  }
+  return false;
+}
+
+function getKickRowEntryId(ele) {
+  if (!ele || !ele.getAttribute) return '';
+  const entryEl = ele.hasAttribute('data-chat-entry')
+    ? ele
+    : (ele.closest ? ele.closest('[data-chat-entry]') : null);
+  const entryId = entryEl ? entryEl.getAttribute('data-chat-entry') : '';
+  return entryId ? `kick:${entryId}` : '';
+}
+
 function extractKickMessage(ele) {
   if (!ele || !ele.querySelector) return null;
   if (isKickWrapperRow(ele)) return null;
+  if (isKickDeletedRow(ele)) return null;
 
   const usernameBtn =
     ele.querySelector('button.inline.font-bold[data-prevent-expand]') ||
@@ -54,15 +81,10 @@ function extractKickMessage(ele) {
   }
 
   const text = parts.join(' ').replace(/\s+/g, ' ').trim();
-  if (!text) return null;
+  if (!text || KICK_DELETE_TEXTS.has(text.toLowerCase())) return null;
 
-  const entryEl = ele.hasAttribute('data-chat-entry')
-    ? ele
-    : (ele.closest ? ele.closest('[data-chat-entry]') : null);
-  const entryId = entryEl ? entryEl.getAttribute('data-chat-entry') : '';
-  const stableId = entryId
-    ? `kick:${entryId}`
-    : `kick:${username.toLowerCase()}:${text.slice(0, 120)}`;
+  const entryId = getKickRowEntryId(ele);
+  const stableId = entryId || `kick:${username.toLowerCase()}:${text.slice(0, 120)}`;
 
   return {
     id: stableId,
@@ -92,6 +114,7 @@ function findKickSendButton(doc) {
   if (!doc || !doc.querySelector) return null;
   return (
     doc.querySelector('#send-message-button') ||
+    doc.querySelector('button[aria-label="Chat" i]') ||
     doc.querySelector('button[type="submit"]')
   );
 }
@@ -101,16 +124,26 @@ function buildKickInjectedScript() {
     if (window.__sslKickInstalled) return;
     window.__sslKickInstalled = true;
 
+    const KICK_DELETE_TEXTS = new Set(['deleted by a moderator', '(deleted)', 'message deleted']);
     const isKickWrapperRow = ${isKickWrapperRow.toString()};
+    const isKickDeletedRow = ${isKickDeletedRow.toString()};
+    const getKickRowEntryId = ${getKickRowEntryId.toString()};
     const extractMessage = ${extractKickMessage.toString()};
     const findInput = ${findKickChatInput.toString()};
     const findSendButton = ${findKickSendButton.toString()};
 
     const seenNodes = new WeakSet();
+    const nodeToMsgId = new WeakMap();
     const seenIds = new Set();
+
     const emit = (msg) => {
       if (window.__sslBridge && typeof window.__sslBridge.emitMessage === 'function') {
         window.__sslBridge.emitMessage(msg);
+      }
+    };
+    const emitDelete = (id) => {
+      if (id && window.__sslBridge && typeof window.__sslBridge.emitDelete === 'function') {
+        window.__sslBridge.emitDelete({ platform: 'kick', id });
       }
     };
     const emitStatus = (status) => {
@@ -121,6 +154,33 @@ function buildKickInjectedScript() {
 
     const ROW_SELECTOR = '[data-chat-entry], [data-index]';
 
+    function checkRowDeleted(node) {
+      if (!node || node.nodeType !== 1) return;
+      const row = node.matches && node.matches(ROW_SELECTOR)
+        ? node
+        : (node.closest ? node.closest(ROW_SELECTOR) : null);
+      if (!row || isKickWrapperRow(row)) return;
+      if (isKickDeletedRow(row)) {
+        const id = nodeToMsgId.get(row) || getKickRowEntryId(row);
+        if (id) emitDelete(id);
+      }
+    }
+
+    function handleRemovedNode(node) {
+      if (!node || node.nodeType !== 1) return;
+      const rows = [];
+      if (node.matches && node.matches('[data-chat-entry]')) rows.push(node);
+      if (node.querySelectorAll) {
+        node.querySelectorAll('[data-chat-entry]').forEach((el) => rows.push(el));
+      }
+      for (const row of rows) {
+        const id = nodeToMsgId.get(row) || getKickRowEntryId(row);
+        if (id && seenIds.has(id)) {
+          emitDelete(id);
+        }
+      }
+    }
+
     function scan(node, suppressEmit) {
       if (!node || node.nodeType !== 1) return;
       const rows = [];
@@ -129,10 +189,17 @@ function buildKickInjectedScript() {
         node.querySelectorAll(ROW_SELECTOR).forEach((el) => rows.push(el));
       }
       for (const row of rows) {
-        if (seenNodes.has(row) || isKickWrapperRow(row)) continue;
+        if (isKickWrapperRow(row)) continue;
+        if (isKickDeletedRow(row)) {
+          const delId = nodeToMsgId.get(row) || getKickRowEntryId(row);
+          if (delId) emitDelete(delId);
+          continue;
+        }
+        if (seenNodes.has(row)) continue;
         const msg = extractMessage(row);
         if (msg) {
           seenNodes.add(row);
+          nodeToMsgId.set(row, msg.id);
           if (seenIds.has(msg.id)) continue;
           seenIds.add(msg.id);
           if (seenIds.size > 500) {
@@ -159,12 +226,25 @@ function buildKickInjectedScript() {
 
       const observer = new MutationObserver((mutations) => {
         for (const m of mutations) {
-          for (const added of m.addedNodes) {
-            scan(added, false);
+          if (m.type === 'childList') {
+            for (const added of m.addedNodes) {
+              scan(added, false);
+              checkRowDeleted(added);
+            }
+            for (const removed of m.removedNodes) {
+              handleRemovedNode(removed);
+            }
+            if (m.target && m.target.nodeType === 1) {
+              checkRowDeleted(m.target);
+            }
+          } else if (m.type === 'characterData') {
+            if (m.target && m.target.parentElement) {
+              checkRowDeleted(m.target.parentElement);
+            }
           }
         }
       });
-      observer.observe(container, { childList: true, subtree: true });
+      observer.observe(container, { childList: true, subtree: true, characterData: true });
       return true;
     }
 
@@ -204,6 +284,8 @@ function buildKickInjectedScript() {
 
 module.exports = {
   isKickWrapperRow,
+  isKickDeletedRow,
+  getKickRowEntryId,
   extractKickMessage,
   findKickChatInput,
   findKickSendButton,

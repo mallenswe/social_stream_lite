@@ -584,6 +584,22 @@
     playNotificationSound();
   }
 
+  function removeMessage(payload) {
+    if (!payload) return;
+    if (payload.clearPlatform && payload.platform) {
+      els.chatList.querySelectorAll(`.chat-row[data-platform="${payload.platform}"]`).forEach((el) => el.remove());
+    } else if (payload.id) {
+      els.chatList.querySelectorAll('.chat-row').forEach((el) => {
+        if (el.dataset.messageId === payload.id) {
+          el.remove();
+        }
+      });
+    }
+    if (els.chatList.children.length === 0) {
+      els.emptyState.classList.remove('hidden');
+    }
+  }
+
   function showReplyFeedback(message, isOk) {
     if (feedbackTimer) clearTimeout(feedbackTimer);
     els.replyFeedback.textContent = message;
@@ -859,6 +875,10 @@
 
     window.sslApi.onMessage((msg) => {
       appendMessage(msg);
+    });
+
+    window.sslApi.onDelete((payload) => {
+      removeMessage(payload);
     });
 
     window.sslApi.onStatuses((nextStatuses) => {

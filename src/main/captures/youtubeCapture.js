@@ -104,6 +104,11 @@ function buildYouTubeInjectedScript() {
         window.__sslBridge.emitStatus(status);
       }
     };
+    const emitDelete = (id) => {
+      if (id && window.__sslBridge && typeof window.__sslBridge.emitDelete === 'function') {
+        window.__sslBridge.emitDelete({ platform: 'youtube', id });
+      }
+    };
 
     const ROW_SELECTOR = 'yt-live-chat-text-message-renderer, yt-live-chat-paid-message-renderer';
 
@@ -115,6 +120,10 @@ function buildYouTubeInjectedScript() {
         node.querySelectorAll(ROW_SELECTOR).forEach((el) => rows.push(el));
       }
       for (const row of rows) {
+        if (row.hasAttribute && row.hasAttribute('is-deleted')) {
+          if (row.id) emitDelete('youtube:' + row.id);
+          continue;
+        }
         if (seen.has(row)) continue;
         const msg = extractMessage(row);
         if (msg) {
@@ -143,12 +152,15 @@ function buildYouTubeInjectedScript() {
 
       const observer = new MutationObserver((mutations) => {
         for (const m of mutations) {
+          if (m.type === 'attributes' && m.attributeName === 'is-deleted' && m.target && m.target.id) {
+            emitDelete('youtube:' + m.target.id);
+          }
           for (const added of m.addedNodes) {
             scan(added, false);
           }
         }
       });
-      observer.observe(container, { childList: true, subtree: true });
+      observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ['is-deleted'] });
       return true;
     }
 

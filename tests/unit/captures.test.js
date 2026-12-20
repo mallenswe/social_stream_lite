@@ -11,6 +11,7 @@ const {
 } = require('../../src/main/captures/youtubeCapture');
 const {
   extractKickMessage,
+  isKickDeletedRow,
   findKickChatInput
 } = require('../../src/main/captures/kickCapture');
 const {
@@ -93,6 +94,17 @@ test('Kick capture extracts chat messages and finds popout chat input', () => {
   assert.equal(extractKickMessage(wrapper), null);
   assert.equal(extractKickMessage(inner).id, 'kick:uuid-123');
   assert.equal(findKickChatInput(nestedDom.window.document).getAttribute('data-lexical-editor'), 'true');
+
+  // Deleted Kick rows must be detected and ignored by extractKickMessage
+  const deletedDom = new JSDOM(`
+    <div data-chat-entry="uuid-del">
+      <span class="chat-message-identity"><button title="someone">someone</button></span>
+      <span class="font-semibold">Deleted by a moderator</span>
+    </div>
+  `);
+  const delRow = deletedDom.window.document.querySelector('[data-chat-entry="uuid-del"]');
+  assert.equal(isKickDeletedRow(delRow), true);
+  assert.equal(extractKickMessage(delRow), null);
 });
 
 test('Twitch capture extracts chat messages and finds chat input', () => {

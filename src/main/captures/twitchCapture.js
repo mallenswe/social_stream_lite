@@ -86,8 +86,26 @@ function buildTwitchInjectedScript() {
         window.__sslBridge.emitStatus(status);
       }
     };
+    const emitDelete = (id) => {
+      if (id && window.__sslBridge && typeof window.__sslBridge.emitDelete === 'function') {
+        window.__sslBridge.emitDelete({ platform: 'twitch', id });
+      }
+    };
 
     const ROW_SELECTOR = '.chat-line__message, [data-a-target="chat-line-message"]';
+    const DELETE_SELECTOR = '[data-a-target="chat-deleted-message-placeholder"], .chat-line__message--deleted-notice';
+
+    function checkDeleted(node) {
+      if (!node || node.nodeType !== 1) return;
+      const row = node.matches && node.matches(ROW_SELECTOR)
+        ? node
+        : (node.closest ? node.closest(ROW_SELECTOR) : null);
+      if (!row) return;
+      if (row.querySelector && row.querySelector(DELETE_SELECTOR)) {
+        const rawId = row.getAttribute('data-a-message-id') || row.getAttribute('data-message-id') || row.id || '';
+        if (rawId) emitDelete('twitch:' + rawId);
+      }
+    }
 
     function scan(node, suppressEmit) {
       if (!node || node.nodeType !== 1) return;
@@ -97,6 +115,10 @@ function buildTwitchInjectedScript() {
         node.querySelectorAll(ROW_SELECTOR).forEach((el) => rows.push(el));
       }
       for (const row of rows) {
+        if (row.querySelector && row.querySelector(DELETE_SELECTOR)) {
+          checkDeleted(row);
+          continue;
+        }
         if (seen.has(row)) continue;
         const msg = extractMessage(row);
         if (msg) {
@@ -121,6 +143,10 @@ function buildTwitchInjectedScript() {
         for (const m of mutations) {
           for (const added of m.addedNodes) {
             scan(added, false);
+            checkDeleted(added);
+          }
+          if (m.target && m.target.nodeType === 1) {
+            checkDeleted(m.target);
           }
         }
       });

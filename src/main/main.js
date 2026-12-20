@@ -134,10 +134,10 @@ function createMainWindow() {
     minWidth: 280,
     minHeight: 260,
     frame: false,
-    titleBarStyle: 'hidden',
     transparent: true,
     backgroundColor: '#00000000',
     hasShadow: false,
+    roundedCorners: false,
     resizable: true,
     autoHideMenuBar: true,
     icon: path.join(__dirname, '..', '..', 'assets', 'icons', 'app-icon.png'),
@@ -381,6 +381,10 @@ function registerIpc() {
     sourceManager.handleSourceMessage(event.sender.id, payload);
   });
 
+  ipcMain.on('source:delete', (event, payload) => {
+    sourceManager.handleSourceDelete(event.sender.id, payload);
+  });
+
   ipcMain.on('source:status', (event, status) => {
     sourceManager.handleSourceStatus(event.sender.id, status);
   });
@@ -445,6 +449,14 @@ app.whenReady().then(async () => {
       }
       if (obsServer) {
         obsServer.pushMessage(msg);
+      }
+    },
+    onDelete: (payload) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('chat:delete', payload);
+      }
+      if (obsServer) {
+        obsServer.deleteMessage(payload);
       }
     },
     onStatusChange: (statuses) => {

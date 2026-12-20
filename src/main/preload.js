@@ -41,6 +41,11 @@ contextBridge.exposeInMainWorld('sslApi', {
     ipcRenderer.on('chat:message', handler);
     return () => ipcRenderer.removeListener('chat:message', handler);
   },
+  onDelete: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('chat:delete', handler);
+    return () => ipcRenderer.removeListener('chat:delete', handler);
+  },
   onStatuses: (callback) => {
     const handler = (_event, statuses) => callback(statuses);
     ipcRenderer.on('sources:statuses', handler);

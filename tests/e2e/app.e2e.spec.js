@@ -175,6 +175,13 @@ test.describe('Social Stream Lite - Electron E2E Suite', () => {
       const soundCountMuted = await page.evaluate(() => window.__sslSoundPlayCount);
       expect(soundCountMuted).toBe(4);
 
+      // Verify live Kick message deletion removes the deleted message from GlassChat immediately
+      mockServer.pushMessage('kick', { id: 'kick-del-1', username: 'Spammer', text: 'Message to be deleted' });
+      await expect(page.locator('.chat-row[data-message-id="kick:kick-del-1"]')).toHaveCount(1, { timeout: 10000 });
+      mockServer.deleteMessage('kick', 'kick-del-1');
+      await expect(page.locator('.chat-row[data-message-id="kick:kick-del-1"]')).toHaveCount(0, { timeout: 10000 });
+      await expect(page.locator('.chat-row')).toHaveCount(5);
+
       // Re-enable sound
       await page.click('#btn-sound');
       await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'true');
@@ -254,6 +261,23 @@ test.describe('Social Stream Lite - Electron E2E Suite', () => {
       await expect(page.locator('#titlebar')).toHaveCSS('opacity', '0');
       await expect(page.locator('#titlebar')).toHaveCSS('visibility', 'hidden');
       await expect(page.locator('#reply-bar')).toHaveCSS('opacity', '0');
+
+      // Verify zero empty gap at top and bottom when header & reply bar are collapsed
+      const passthroughLayout = await page.evaluate(() => {
+        const shell = document.getElementById('app-shell').getBoundingClientRect();
+        const titlebar = document.getElementById('titlebar').getBoundingClientRect();
+        const replyBar = document.getElementById('reply-bar').getBoundingClientRect();
+        const rows = document.querySelectorAll('.chat-row');
+        const lastRow = rows[rows.length - 1].getBoundingClientRect();
+        return {
+          titleHeight: titlebar.height,
+          replyHeight: replyBar.height,
+          bottomGap: shell.bottom - lastRow.bottom
+        };
+      });
+      expect(passthroughLayout.titleHeight).toBe(0);
+      expect(passthroughLayout.replyHeight).toBe(0);
+      expect(passthroughLayout.bottomGap).toBeLessThan(24);
 
       // Hover for 1000ms (< 2500ms) -> stays click-through and shows hover wake progress
       await electronApp.evaluate(() => {
