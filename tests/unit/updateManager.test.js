@@ -23,7 +23,7 @@ test('UpdateManager checks GitHub Releases API, detects available update, and to
       status: 200,
       json: async () => ({
         tag_name: 'v1.3.0',
-        html_url: 'https://github.com/mallenswe/social_stream_lite/releases/tag/v1.3.0'
+        html_url: 'https://github.com/mallenswe/GlassChat/releases/tag/v1.3.0'
       })
     })
   });
@@ -45,7 +45,7 @@ test('UpdateManager checks GitHub Releases API, detects available update, and to
     fetchImpl: async () => ({
       ok: true,
       status: 200,
-      json: async () => ({ tag_name: 'v1.3.0', html_url: 'https://github.com/mallenswe/social_stream_lite/releases/tag/v1.3.0' })
+      json: async () => ({ tag_name: 'v1.3.0', html_url: 'https://github.com/mallenswe/GlassChat/releases/tag/v1.3.0' })
     })
   });
   const latest = await upToDateMgr.checkForUpdates();

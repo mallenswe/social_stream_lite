@@ -2,7 +2,7 @@
   <img src="assets/icons/app-icon.png" alt="GlassChat icon" width="96" />
   <h1>GlassChat</h1>
   <p><strong>Lightweight floating transparent multistream chat overlay &amp; OBS dock for YouTube, Kick, X, and Twitch — zero API setup, zero bloat.</strong></p>
-  <p><a href="https://github.com/mallenswe/social_stream_lite/releases/latest"><strong>Download Latest Windows Release (v1.3.3)</strong></a></p>
+  <p><a href="https://github.com/mallenswe/GlassChat/releases/latest"><strong>Download Latest Windows Release (v1.3.3)</strong></a></p>
 </div>
 
 ---
@@ -22,7 +22,7 @@
 ## Screenshots & How to Set It Up
 
 ### 1. Download & Launch
-1. Download **`GlassChat-1.3.3-Setup.exe`** (Windows installer) or **`GlassChat-1.3.3-x64.zip`** (portable) from the [Releases page](https://github.com/mallenswe/social_stream_lite/releases/latest).
+1. Download **`GlassChat-1.3.3-Setup.exe`** (Windows installer) or **`GlassChat-1.3.3-x64.zip`** (portable) from the [Releases page](https://github.com/mallenswe/GlassChat/releases/latest).
 2. Run the installer (or unzip and launch `GlassChat.exe`). Drag the floating window onto any monitor and resize it to fit your layout.
 
 ### 2. Connect Your Channels (Zero API Keys Required)

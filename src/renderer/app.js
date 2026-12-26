@@ -714,7 +714,7 @@
     });
 
     els.btnOpenReleases.addEventListener('click', () => {
-      const url = (updateStatus && updateStatus.releaseUrl) || 'https://github.com/mallenswe/social_stream_lite/releases/latest';
+      const url = (updateStatus && updateStatus.releaseUrl) || 'https://github.com/mallenswe/GlassChat/releases/latest';
       window.sslApi.openExternalUrl(url);
     });
 

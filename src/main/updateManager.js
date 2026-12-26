@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const GITHUB_OWNER = 'mallenswe';
-const GITHUB_REPO = 'social_stream_lite';
+const GITHUB_REPO = 'GlassChat';
 const RELEASES_PAGE_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 
