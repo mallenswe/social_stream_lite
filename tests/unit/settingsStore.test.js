@@ -39,6 +39,12 @@ test('normalizeSettings enforces defaults, clamps ranges, and keeps only 4 platf
     channels: {
       youtube: { enabled: true, input: '  @UNSCODST  ' },
       tiktok: { enabled: true, input: 'should_be_ignored' }
+    },
+    windowBounds: {
+      x: 100,
+      y: 120,
+      width: 120,
+      height: 80
     }
   });
 
@@ -50,6 +56,8 @@ test('normalizeSettings enforces defaults, clamps ranges, and keeps only 4 platf
   assert.equal(s.appearance.borderColor, '#3a4152');
   assert.equal(s.appearance.borderWidth, 8);
   assert.equal(s.appearance.fontSize, 11);
+  assert.equal(s.windowBounds.width, 160);
+  assert.equal(s.windowBounds.height, 100);
   assert.deepEqual(Object.keys(s.channels).sort(), ['kick', 'twitch', 'x', 'youtube']);
   assert.equal(s.channels.youtube.input, '@UNSCODST');
 });

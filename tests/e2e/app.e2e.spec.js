@@ -255,8 +255,8 @@ test.describe('Social Stream Lite - Electron E2E Suite', () => {
         };
       });
       expect(passthroughCheck.ignoreMouse).toBe(true);
-      expect(passthroughCheck.resizable).toBe(false);
-      expect(passthroughCheck.title).toBe('');
+      expect(passthroughCheck.resizable).toBe(true);
+      expect(passthroughCheck.title).toBe('GlassChat');
 
       await expect(page.locator('#titlebar')).toHaveCSS('opacity', '0');
       await expect(page.locator('#titlebar')).toHaveCSS('visibility', 'hidden');
@@ -306,6 +306,23 @@ test.describe('Social Stream Lite - Electron E2E Suite', () => {
       expect(awakeState.title).toBe('GlassChat');
       await expect(page.locator('#titlebar')).toHaveCSS('opacity', '1');
       await expect(page.locator('#reply-bar')).toHaveCSS('opacity', '1');
+
+      // 6b2. Verify version tooltip on GlassChat header/title and compact resizing below 280x260
+      const appVersion = await electronApp.evaluate(({ app }) => app.getVersion());
+      await expect(page.locator('#app-title')).toHaveAttribute('title', `GlassChat v${appVersion}`);
+      await expect(page.locator('#app-title')).toHaveAttribute('data-version', `GlassChat v${appVersion}`);
+      await expect(page.locator('#titlebar')).toHaveAttribute('title', `GlassChat v${appVersion}`);
+
+      const resizeCheck = await electronApp.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows().find((w) => w.isVisible());
+        const prev = win.getBounds();
+        win.setBounds({ x: prev.x, y: prev.y, width: 180, height: 120 });
+        const shrunk = win.getBounds();
+        win.setBounds(prev);
+        return shrunk;
+      });
+      expect(resizeCheck.width).toBeLessThanOrEqual(190);
+      expect(resizeCheck.height).toBeLessThanOrEqual(130);
 
       // 6c. Verify OBS Overlay & Dock panel and live local OBS endpoints
       await page.click('#btn-obs');

@@ -27,6 +27,8 @@
   const els = {
     appShell: document.getElementById('app-shell'),
     hoverWakeBar: document.getElementById('hover-wake-bar'),
+    titlebar: document.getElementById('titlebar'),
+    appTitle: document.getElementById('app-title'),
     statusDots: document.getElementById('status-dots'),
     btnOverlayMode: document.getElementById('btn-overlay-mode'),
     btnPin: document.getElementById('btn-pin'),
@@ -171,9 +173,24 @@
     window.sslApi.setOverlayUiBusy(panelOpen || typingReply);
   }
 
+  function applyVersionTooltip(version) {
+    const clean = typeof version === 'string' && version.trim() ? version.trim() : '';
+    const label = clean ? `GlassChat v${clean}` : 'GlassChat';
+    if (els.appTitle) {
+      els.appTitle.title = label;
+      els.appTitle.dataset.version = label;
+    }
+    if (els.titlebar) {
+      els.titlebar.title = label;
+    }
+  }
+
   function applyUpdateUi(st) {
     if (!st) return;
     updateStatus = st;
+    if (st.currentVersion) {
+      applyVersionTooltip(st.currentVersion);
+    }
     els.updateVersionLabel.textContent = `GlassChat v${st.currentVersion || '1.3.0'}`;
     els.updateMessage.textContent = st.message || '';
     els.inputAutoUpdate.checked = Boolean(st.autoUpdate);
@@ -724,6 +741,30 @@
     els.btnMinimize.addEventListener('click', () => window.sslApi.minimizeWindow());
     els.btnClose.addEventListener('click', () => window.sslApi.closeWindow());
 
+    // Allow dragging the window directly from the GlassChat title while keeping hover tooltips active
+    if (els.appTitle) {
+      let draggingTitle = false;
+      const onTitleMove = () => {
+        if (draggingTitle) {
+          window.sslApi.updateTitleDrag();
+        }
+      };
+      const onTitleUp = () => {
+        if (!draggingTitle) return;
+        draggingTitle = false;
+        window.sslApi.endTitleDrag();
+        window.removeEventListener('mousemove', onTitleMove);
+        window.removeEventListener('mouseup', onTitleUp);
+      };
+      els.appTitle.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        draggingTitle = true;
+        window.sslApi.beginTitleDrag();
+        window.addEventListener('mousemove', onTitleMove);
+        window.addEventListener('mouseup', onTitleUp);
+      });
+    }
+
     // Appearance controls
     const saveAppearance = async (patch) => {
       settings = await window.sslApi.updateSettings({ appearance: patch });
@@ -856,6 +897,9 @@
   }
 
   async function init() {
+    const appVersion = await window.sslApi.getAppVersion();
+    applyVersionTooltip(appVersion);
+
     settings = await window.sslApi.getSettings();
     statuses = await window.sslApi.getStatuses();
     const overlayState = await window.sslApi.getOverlayState();

@@ -89,8 +89,8 @@ function normalizeSettings(raw) {
     windowBounds: {
       x: Number.isFinite(Number(rawBounds.x)) && rawBounds.x !== null ? Math.round(Number(rawBounds.x)) : null,
       y: Number.isFinite(Number(rawBounds.y)) && rawBounds.y !== null ? Math.round(Number(rawBounds.y)) : null,
-      width: Math.round(clamp(rawBounds.width, 280, 2400, DEFAULT_SETTINGS.windowBounds.width)),
-      height: Math.round(clamp(rawBounds.height, 260, 2400, DEFAULT_SETTINGS.windowBounds.height))
+      width: Math.round(clamp(rawBounds.width, 160, 2400, DEFAULT_SETTINGS.windowBounds.width)),
+      height: Math.round(clamp(rawBounds.height, 100, 2400, DEFAULT_SETTINGS.windowBounds.height))
     },
     channels
   };

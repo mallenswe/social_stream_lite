@@ -83,16 +83,53 @@ body {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .app-title {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.03em;
   color: var(--text-muted);
   text-transform: uppercase;
   white-space: nowrap;
+  -webkit-app-region: no-drag;
+  cursor: grab;
+  padding: 2px 3px;
+  border-radius: 4px;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+
+.app-title:hover {
+  color: var(--text-primary);
+  background: var(--surface-control);
+}
+
+.app-title:active {
+  cursor: grabbing;
+}
+
+.app-title[data-version]:hover::after {
+  content: attr(data-version);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: rgba(15, 18, 25, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 60;
 }
 
 .status-dots {
@@ -540,11 +577,11 @@ body {
 
 /* Game Overlay Passthrough Mode: collapse header & reply bar completely so chat fills top-to-bottom */
 .app-shell.overlay-passthrough .titlebar {
-  height: 0;
-  min-height: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  border-bottom-width: 0;
+  height: 0 !important;
+  min-height: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  border-bottom-width: 0 !important;
   overflow: hidden;
   opacity: 0;
   visibility: hidden;
@@ -553,11 +590,11 @@ body {
 }
 
 .app-shell.overlay-passthrough .reply-bar {
-  height: 0;
-  min-height: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  border-top-width: 0;
+  height: 0 !important;
+  min-height: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  border-top-width: 0 !important;
   overflow: hidden;
   opacity: 0;
   visibility: hidden;
@@ -785,4 +822,82 @@ body {
 .reply-send-btn:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* Compact & narrow window responsiveness */
+@media (max-width: 340px) {
+  .status-dots {
+    display: none;
+  }
+
+  .app-title {
+    font-size: 10px;
+  }
+
+  .icon-btn {
+    width: 20px;
+    height: 22px;
+  }
+}
+
+@media (max-width: 262px) {
+  .titlebar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 26px;
+    padding: 3px 5px;
+    row-gap: 2px;
+  }
+
+  .titlebar-left {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+
+  .titlebar-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .icon-btn {
+    width: 17px;
+    height: 20px;
+  }
+
+  .icon-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+
+@media (max-width: 230px) {
+  .reply-bar {
+    padding: 4px 5px;
+    gap: 4px;
+  }
+
+  .reply-target-btn {
+    min-width: 34px;
+    height: 26px;
+    padding: 0 4px;
+  }
+
+  .reply-input {
+    height: 26px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+
+  .reply-send-btn {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+}
+
+@media (max-height: 220px) {
+  .overlay-panel {
+    top: 34px;
+    max-height: calc(100% - 40px);
+  }
 }

@@ -29,6 +29,7 @@ let lastOverlayStateKey = '';
 let lastIgnoreMouseEvents = null;
 let simulatedCursorInside = null; // Used by automated tests for deterministic hover verification
 let boundsSaveTimer = null;
+let titleDragState = null;
 
 function migrateLegacySettingsIfNeeded(targetSettingsPath) {
   try {
@@ -71,18 +72,11 @@ function applyOverlayState(state, forceEmit = false) {
 
   if (lastIgnoreMouseEvents !== state.ignoreMouseEvents) {
     lastIgnoreMouseEvents = state.ignoreMouseEvents;
-    const savedBounds = mainWindow.getBounds();
     if (state.ignoreMouseEvents) {
       mainWindow.setIgnoreMouseEvents(true, { forward: true });
-      // Disable WS_THICKFRAME during click-through so Windows 11 DWM never paints a native caption bar
-      mainWindow.setResizable(false);
-      mainWindow.setTitle('');
     } else {
       mainWindow.setIgnoreMouseEvents(false);
-      mainWindow.setResizable(true);
-      mainWindow.setTitle('GlassChat');
     }
-    mainWindow.setBounds(savedBounds);
   }
 
   const key = `${state.enabled}|${state.mode}|${state.passthrough}|${state.hoverDelayMs}|${Math.round(state.hoverProgress * 50)}`;
@@ -131,8 +125,8 @@ function createMainWindow() {
     title: 'GlassChat',
     width: bounds.width,
     height: bounds.height,
-    minWidth: 280,
-    minHeight: 260,
+    minWidth: 160,
+    minHeight: 100,
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -218,6 +212,8 @@ global.__sslOverlayTestHooks = {
 };
 
 function registerIpc() {
+  ipcMain.handle('app:getVersion', () => app.getVersion());
+
   ipcMain.handle('settings:get', () => settingsStore.get());
 
   ipcMain.handle('settings:update', (_event, patch) => {
@@ -249,6 +245,30 @@ function registerIpc() {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.minimize();
     }
+  });
+
+  ipcMain.on('window:beginTitleDrag', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const cursor = screen.getCursorScreenPoint();
+    const bounds = mainWindow.getBounds();
+    titleDragState = {
+      cursorX: cursor.x,
+      cursorY: cursor.y,
+      winX: bounds.x,
+      winY: bounds.y
+    };
+  });
+
+  ipcMain.on('window:updateTitleDrag', () => {
+    if (!titleDragState || !mainWindow || mainWindow.isDestroyed()) return;
+    const cursor = screen.getCursorScreenPoint();
+    const nextX = Math.round(titleDragState.winX + (cursor.x - titleDragState.cursorX));
+    const nextY = Math.round(titleDragState.winY + (cursor.y - titleDragState.cursorY));
+    mainWindow.setPosition(nextX, nextY);
+  });
+
+  ipcMain.on('window:endTitleDrag', () => {
+    titleDragState = null;
   });
 
   ipcMain.handle('window:close', () => {

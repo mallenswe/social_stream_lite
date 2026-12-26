@@ -3,12 +3,17 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('sslApi', {
+  getAppVersion: () => ipcRenderer.invoke('app:getVersion'),
+
   getSettings: () => ipcRenderer.invoke('settings:get'),
   updateSettings: (patch) => ipcRenderer.invoke('settings:update', patch),
 
   setPinned: (pinned) => ipcRenderer.invoke('window:setPinned', Boolean(pinned)),
   minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
   closeWindow: () => ipcRenderer.invoke('window:close'),
+  beginTitleDrag: () => ipcRenderer.send('window:beginTitleDrag'),
+  updateTitleDrag: () => ipcRenderer.send('window:updateTitleDrag'),
+  endTitleDrag: () => ipcRenderer.send('window:endTitleDrag'),
 
   getOverlayState: () => ipcRenderer.invoke('overlay:getState'),
   setOverlayUiBusy: (busy) => ipcRenderer.send('overlay:setUiBusy', Boolean(busy)),
